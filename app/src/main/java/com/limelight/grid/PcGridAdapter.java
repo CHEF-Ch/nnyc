@@ -2,6 +2,7 @@ package com.limelight.grid;
 
 import android.content.Context;
 import android.view.View;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -14,11 +15,16 @@ import com.limelight.preferences.PreferenceConfiguration;
 
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.function.Consumer;
 
 public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
-    public PcGridAdapter(Context context, PreferenceConfiguration prefs) {
+    private final Consumer<PcView.ComputerObject> openDesktop;
+
+    public PcGridAdapter(Context context, PreferenceConfiguration prefs,
+                         Consumer<PcView.ComputerObject> openDesktop) {
         super(context, getLayoutIdForPreferences(prefs));
+        this.openDesktop = openDesktop;
     }
 
     private static int getLayoutIdForPreferences(PreferenceConfiguration prefs) {
@@ -50,6 +56,24 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     @Override
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, PcView.ComputerObject obj) {
+        TextView statusView = parentView.findViewById(R.id.nnyc_pc_status);
+        switch (obj.details.state) {
+            case ONLINE:
+                statusView.setText(R.string.pcview_menu_header_online);
+                break;
+            case OFFLINE:
+                statusView.setText(R.string.pcview_menu_header_offline);
+                break;
+            default:
+                statusView.setText(R.string.pcview_menu_header_unknown);
+                break;
+        }
+        Button desktopButton = parentView.findViewById(R.id.nnyc_open_desktop);
+        boolean canOpen = obj.details.state == ComputerDetails.State.ONLINE &&
+                obj.details.pairState == PairingManager.PairState.PAIRED;
+        desktopButton.setVisibility(canOpen ? View.VISIBLE : View.GONE);
+        desktopButton.setOnClickListener(canOpen ? view -> openDesktop.accept(obj) : null);
+
         imgView.setImageResource(R.drawable.ic_computer);
         if (obj.details.state == ComputerDetails.State.ONLINE) {
             imgView.setAlpha(1.0f);

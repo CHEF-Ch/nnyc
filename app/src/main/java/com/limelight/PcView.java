@@ -63,6 +63,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private RelativeLayout noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
+    private boolean desktopLaunchPending;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -119,6 +120,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int FULL_APP_LIST_ID = 9;
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
+    private final static int OPEN_DESKTOP_ID = 12;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -240,7 +242,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         bindService(new Intent(PcView.this, ComputerManagerService.class), serviceConnection,
                 Service.BIND_AUTO_CREATE);
 
-        pcGridAdapter = new PcGridAdapter(this, PreferenceConfiguration.readPreferences(this));
+        pcGridAdapter = new PcGridAdapter(this, PreferenceConfiguration.readPreferences(this),
+                computer -> doDesktop(computer.details));
 
         initializeViews();
     }
@@ -376,6 +379,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 menu.add(Menu.NONE, GAMESTREAM_EOL_ID, 3, getResources().getString(R.string.pcview_menu_eol));
             }
 
+            menu.add(Menu.NONE, OPEN_DESKTOP_ID, 4, R.string.nnyc_open_desktop);
             menu.add(Menu.NONE, FULL_APP_LIST_ID, 4, getResources().getString(R.string.pcview_menu_app_list));
         }
 
@@ -582,6 +586,64 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }).start();
     }
 
+    private void doDesktop(ComputerDetails computer) {
+        if (desktopLaunchPending) {
+            return;
+        }
+        ComputerManagerService.ComputerManagerBinder binder = managerBinder;
+        if (binder == null || computer.state != ComputerDetails.State.ONLINE ||
+                computer.pairState != PairState.PAIRED) {
+            doAppList(computer, false, false);
+            return;
+        }
+
+        ComputerDetails requestedHost = new ComputerDetails(computer);
+        desktopLaunchPending = true;
+        Toast.makeText(this, getString(R.string.nnyc_finding_desktop, requestedHost.name),
+                Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            NvApp desktop = null;
+            try {
+                NvHTTP http = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(requestedHost),
+                        requestedHost.httpsPort, binder.getUniqueId(), requestedHost.serverCert,
+                        PlatformBinding.getCryptoProvider(this));
+                for (NvApp app : http.getAppList()) {
+                    if ("Desktop".equalsIgnoreCase(app.getAppName()) || "桌面".equals(app.getAppName())) {
+                        desktop = app;
+                        break;
+                    }
+                }
+            } catch (IOException | XmlPullParserException e) {
+                LimeLog.warning("Could not load the desktop entry: " + e);
+            }
+
+            NvApp selected = desktop;
+            runOnUiThread(() -> {
+                desktopLaunchPending = false;
+                if (!inForeground || isFinishing() || isDestroyed() || managerBinder != binder) {
+                    return;
+                }
+
+                ComputerDetails latest = binder.getComputer(requestedHost.uuid);
+                if (latest == null || latest.state != ComputerDetails.State.ONLINE ||
+                        latest.pairState != PairState.PAIRED) {
+                    Toast.makeText(this, R.string.error_pc_offline, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                if (selected == null) {
+                    Toast.makeText(this, R.string.nnyc_desktop_unavailable, Toast.LENGTH_SHORT).show();
+                } else if (latest.runningGameId != 0 && latest.runningGameId != selected.getAppId()) {
+                    Toast.makeText(this, R.string.nnyc_other_app_running, Toast.LENGTH_SHORT).show();
+                } else {
+                    ServerHelper.doStart(this, selected, latest, binder);
+                    return;
+                }
+                doAppList(latest, false, false);
+            });
+        }, "nnyc-desktop-lookup").start();
+    }
+
     private void doAppList(ComputerDetails computer, boolean newlyPaired, boolean showHiddenGames) {
         if (computer.state == ComputerDetails.State.OFFLINE) {
             Toast.makeText(PcView.this, getResources().getString(R.string.error_pc_offline), Toast.LENGTH_SHORT).show();
@@ -632,6 +694,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         removeComputer(computer.details);
                     }
                 }, null);
+                return true;
+
+            case OPEN_DESKTOP_ID:
+                doDesktop(computer.details);
                 return true;
 
             case FULL_APP_LIST_ID:

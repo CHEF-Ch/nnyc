@@ -39,4 +39,24 @@
         android:gravity="center"
         android:textSize="18sp" >
     </TextView>
+    <TextView
+        android:id="@+id/nnyc_pc_status"
+        android:layout_width="125dp"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/grid_text"
+        android:layout_centerHorizontal="true"
+        android:gravity="center"
+        android:textSize="13sp" />
+
+    <Button
+        android:id="@+id/nnyc_open_desktop"
+        android:layout_width="125dp"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/nnyc_pc_status"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="4dp"
+        android:focusable="false"
+        android:text="@string/nnyc_open_desktop"
+        android:textAllCaps="false"
+        android:visibility="gone" />
 </RelativeLayout>
