@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.1.5-preview</Version>
+    <Version>0.1.6-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
