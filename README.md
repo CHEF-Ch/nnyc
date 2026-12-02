@@ -2,7 +2,24 @@
 
 nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine as its streaming host and retains the upstream GPL-3.0 license.
 
-The project is in early development. Planned work includes tablet-oriented session controls and a shorter host connection flow.
+## 0.1 preview
+
+The Windows companion discovers local addresses, checks the locally installed Sunshine listener and displays a QR code or a copyable connection URI. It uses the existing Sunshine service and needs the .NET 8 Desktop Runtime on Windows x64.
+
+In the Android app, choose the add-host button, scan the QR code or paste the connection URI, and confirm the address. Select the host and complete the standard Sunshine PIN flow. The QR and URI contain an address and port. They carry no PIN, account credentials or host identity secret.
+
+For a paired online host, **Open desktop** starts a matching Desktop session directly. Tap the host itself for other apps. If a different app is running, the app list lets you decide whether to switch. During a stream, drag or tap the **⋯** button for touch modes, keyboard, shortcuts and performance stats. Per-host quality presets become active at the next connection.
+
+The preview still needs an already reachable route to Sunshine and a firewall rule allowing the client address. Automatic source-address admission, integrated Windows installation, privacy display, and full end-to-end tablet testing are future work.
+
+### Build the preview
+
+Build and sign a test APK with the Gradle Wrapper and the Android SDK packages specified in the project. On Windows, build the companion with the .NET 8 SDK.
+
+```powershell
+.\gradlew.bat :app:assembleNonRootDebug
+dotnet publish windows/NnycHost/NnycHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+```
 
 ## Upstream Moonlight Android
 
