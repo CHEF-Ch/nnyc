@@ -71,9 +71,8 @@
                     android:imeOptions="actionDone|flagNoExtractUi"
                     android:singleLine="true"
                     android:textDirection="ltr"
-                    android:textColor="@color/nnyc_home_primary"
-                    android:textColorHint="@color/nnyc_home_secondary"
-                    android:hint="@string/ip_hint" />
+                    android:importantForAutofill="no"
+                    android:textColor="@color/nnyc_home_primary" />
 
                 <Button
                     android:id="@+id/addPcButton"

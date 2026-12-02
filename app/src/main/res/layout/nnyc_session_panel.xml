@@ -1,232 +1,251 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/nnyc_panel_background"
-    android:scrollbars="none">
-
+    android:orientation="vertical"
+    android:padding="10dp"
+    android:background="@drawable/nnyc_panel_background">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/nnyc_panel_tab_input"
+            style="@style/NnycPanelAction"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:id="@+id/nnyc_panel_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_session_tools"
-                android:textColor="#F2F7FA"
-                android:textSize="21sp"
-                android:fontFamily="sans-serif-medium" />
-
-            <Button
-                android:id="@+id/nnyc_panel_close"
-                style="@style/NnycPanelAction"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:contentDescription="@string/nnyc_collapse_controls"
-                android:text="@string/nnyc_close_glyph"
-                android:textSize="22sp" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/NnycPanelSection"
-            android:layout_width="match_parent"
+            android:layout_weight="1"
+            android:text="@string/nnyc_tab_input" />
+        <Button
+            android:id="@+id/nnyc_panel_tab_keys"
+            style="@style/NnycPanelAction"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="6dp"
-            android:text="@string/nnyc_input_mode" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_weight="1"
+            android:text="@string/nnyc_tab_keys" />
+        <Button
+            android:id="@+id/nnyc_panel_tab_session"
+            style="@style/NnycPanelAction"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_trackpad"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_touchpad" />
-
-            <Button
-                android:id="@+id/nnyc_panel_pointer"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_panel_pointer_label" />
-
-            <Button
-                android:id="@+id/nnyc_panel_touch"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_panel_touch_label" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/NnycPanelSection"
-            android:layout_width="match_parent"
+            android:layout_weight="1"
+            android:text="@string/nnyc_tab_session" />
+        <Button
+            android:id="@+id/nnyc_panel_close"
+            style="@style/NnycPanelAction"
+            android:layout_width="48dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="6dp"
-            android:text="@string/nnyc_panel_shortcuts" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_keyboard"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_keyboard" />
-
-            <Button
-                android:id="@+id/nnyc_panel_escape"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_escape" />
-
-            <Button
-                android:id="@+id/nnyc_panel_tab"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_tab" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_switch"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_switch_window" />
-
-            <Button
-                android:id="@+id/nnyc_panel_desktop"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_show_desktop" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_copy"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_shortcut_copy" />
-
-            <Button
-                android:id="@+id/nnyc_panel_paste"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_shortcut_paste" />
-
-            <Button
-                android:id="@+id/nnyc_panel_undo"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_shortcut_undo" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/NnycPanelSection"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="6dp"
-            android:text="@string/nnyc_panel_video" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_stats"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_show_stats" />
-
-            <Button
-                android:id="@+id/nnyc_panel_quality"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_quality" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:baselineAligned="false">
-
-            <Button
-                android:id="@+id/nnyc_panel_reconnect"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/nnyc_reconnect" />
-
-            <Button
-                android:id="@+id/nnyc_panel_disconnect"
-                style="@style/NnycPanelAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/nnyc_disconnect"
-                android:textColor="#FFB5AF" />
-        </LinearLayout>
+            android:contentDescription="@string/nnyc_collapse_controls"
+            android:text="@string/nnyc_close_glyph" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:id="@+id/nnyc_panel_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:scrollbars="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <LinearLayout
+                android:id="@+id/nnyc_page_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+                <TextView
+                    style="@style/NnycPanelSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:text="@string/nnyc_input_mode" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_trackpad"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_touchpad" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_pointer"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_panel_pointer_label" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_touch"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_panel_touch_label" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_keyboard"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_keyboard" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_escape"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_escape" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_tab"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_tab" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_switch"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_switch_window" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_desktop"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_show_desktop" />
+                </LinearLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/nnyc_page_keys"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_copy"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_shortcut_copy" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_paste"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_shortcut_paste" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_undo"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_shortcut_undo" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/nnyc_extended_keys"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/nnyc_page_session"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_stats"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_show_stats" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_quality"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_quality" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false">
+
+                    <Button
+                        android:id="@+id/nnyc_panel_reconnect"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/nnyc_reconnect" />
+
+                    <Button
+                        android:id="@+id/nnyc_panel_disconnect"
+                        style="@style/NnycPanelAction"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="6dp"
+                        android:text="@string/nnyc_disconnect"
+                        android:textColor="#FFB5AF" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+</LinearLayout>

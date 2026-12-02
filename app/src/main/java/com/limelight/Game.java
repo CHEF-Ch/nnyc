@@ -83,8 +83,13 @@ import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -164,6 +169,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView performanceOverlayView;
     private View sessionTools;
     private PopupWindow sessionMenu;
+    private int sessionPageId = R.id.nnyc_page_input;
     private boolean sessionInForeground;
 
     private MediaCodecDecoderRenderer decoderRenderer;
@@ -1583,10 +1589,25 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void configureSessionTools() {
         sessionTools.setOnClickListener(view -> showSessionTools());
+        View parent = (View) sessionTools.getParent();
+        parent.addOnLayoutChangeListener((v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left == oldRight - oldLeft && bottom - top == oldBottom - oldTop) {
+                return;
+            }
+            if (sessionMenu != null) {
+                sessionMenu.dismiss();
+            }
+            if (sessionTools.getWidth() > 0) {
+                positionSessionHandle(sessionTools, sessionControlBounds(parent),
+                        sessionTools.getX(), sessionTools.getY());
+            }
+        });
         final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         sessionTools.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY, startX, startY;
             private boolean dragging;
+            private Rect bounds;
 
             @Override
             public boolean onTouch(View view, MotionEvent event) {
@@ -1594,6 +1615,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     case MotionEvent.ACTION_DOWN:
                         downX = event.getRawX();
                         downY = event.getRawY();
+                        bounds = sessionControlBounds(parent);
                         startX = view.getX();
                         startY = view.getY();
                         dragging = false;
@@ -1605,9 +1627,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         if (dragging || Math.hypot(dx, dy) > touchSlop) {
                             dragging = true;
                             view.setPressed(false);
-                            View parent = (View) view.getParent();
-                            view.setX(Math.max(0, Math.min(parent.getWidth() - view.getWidth(), startX + dx)));
-                            view.setY(Math.max(0, Math.min(parent.getHeight() - view.getHeight(), startY + dy)));
+                            positionSessionHandle(view, bounds, startX + dx, startY + dy);
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
@@ -1626,6 +1646,29 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
     }
 
+    private Rect sessionControlBounds(View parent) {
+        Rect bounds = new Rect(0, 0, parent.getWidth(), parent.getHeight());
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(parent);
+        if (insets != null) {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout()
+                    | WindowInsetsCompat.Type.mandatorySystemGestures());
+            int[] origin = new int[2];
+            parent.getLocationInWindow(origin);
+            View decor = getWindow().getDecorView();
+            Rect safeFrame = new Rect(safe.left - origin[0], safe.top - origin[1],
+                    decor.getWidth() - safe.right - origin[0], decor.getHeight() - safe.bottom - origin[1]);
+            if (safeFrame.intersect(bounds)) {
+                return safeFrame;
+            }
+        }
+        return bounds;
+    }
+
+    private static void positionSessionHandle(View view, Rect bounds, float x, float y) {
+        view.setX(Math.max(bounds.left, Math.min(bounds.right - view.getWidth(), x)));
+        view.setY(Math.max(bounds.top, Math.min(bounds.bottom - view.getHeight(), y)));
+    }
+
     private void showSessionTools() {
         if (!connected || isHidingOverlays) {
             return;
@@ -1637,13 +1680,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         View panel = getLayoutInflater().inflate(R.layout.nnyc_session_panel, null);
         View parent = (View) sessionTools.getParent();
+        Rect bounds = sessionControlBounds(parent);
         int margin = sessionDp(14);
-        int width = Math.max(1, Math.min(sessionDp(356), parent.getWidth() - margin * 2));
-        int maxHeight = Math.max(1, parent.getHeight() - margin * 2);
-        panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
-
-        PopupWindow popup = new PopupWindow(panel, width, panel.getMeasuredHeight(), true);
+        int width = Math.max(1, Math.min(sessionDp(356), bounds.width() - margin * 2));
+        int maxHeight = Math.max(1, bounds.height() - margin * 2);
+        PopupWindow popup = new PopupWindow(panel, width, 0, true);
+        configureSessionPages(panel, popup, width, maxHeight);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
         popup.setElevation(sessionDp(16));
@@ -1711,8 +1753,46 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
 
         sessionMenu = popup;
-        int side = sessionTools.getX() < parent.getWidth() / 2f ? Gravity.LEFT : Gravity.RIGHT;
-        popup.showAtLocation(parent, side | Gravity.CENTER_VERTICAL, margin, 0);
+        boolean openLeft = sessionTools.getX() + sessionTools.getWidth() / 2f < bounds.centerX();
+        int left = openLeft ? bounds.left + margin : bounds.right - width - margin;
+        // Anchor to the streaming content, including when Android adds a freeform window caption.
+        popup.showAsDropDown(parent, left, bounds.top + margin - parent.getHeight(), Gravity.LEFT);
+    }
+
+    private void configureSessionPages(View panel, PopupWindow popup, int width, int maxHeight) {
+        int[] tabs = { R.id.nnyc_panel_tab_input, R.id.nnyc_panel_tab_keys, R.id.nnyc_panel_tab_session };
+        int[] pages = { R.id.nnyc_page_input, R.id.nnyc_page_keys, R.id.nnyc_page_session };
+        ScrollView scroll = panel.findViewById(R.id.nnyc_panel_scroll);
+        Runnable refresh = () -> {
+            for (int i = 0; i < pages.length; i++) {
+                boolean active = pages[i] == sessionPageId;
+                panel.findViewById(tabs[i]).setSelected(active);
+                panel.findViewById(pages[i]).setVisibility(active ? View.VISIBLE : View.GONE);
+            }
+            if (sessionPageId == R.id.nnyc_page_keys) {
+                SessionKeypad.populate(panel.findViewById(R.id.nnyc_extended_keys), key -> {
+                    if (connected) {
+                        sendSessionShortcut(key, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
+                    }
+                });
+            }
+            scroll.scrollTo(0, 0);
+            panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+            if (popup.isShowing()) {
+                popup.update(width, panel.getMeasuredHeight());
+            } else {
+                popup.setHeight(panel.getMeasuredHeight());
+            }
+        };
+        for (int i = 0; i < tabs.length; i++) {
+            int pageId = pages[i];
+            panel.findViewById(tabs[i]).setOnClickListener(v -> {
+                sessionPageId = pageId;
+                refresh.run();
+            });
+        }
+        refresh.run();
     }
 
     private int sessionDp(int dp) {
@@ -1730,7 +1810,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void sendSessionShortcut(int keyCode, int modifierCode, byte modifier) {
         short key = keyboardTranslator.translate(keyCode, -1);
-        short modifierKey = keyboardTranslator.translate(modifierCode, -1);
+        short modifierKey = modifier == 0 ? 0 : keyboardTranslator.translate(modifierCode, -1);
         if (key == 0 || (modifier != 0 && modifierKey == 0) || modifierFlags != 0) {
             return;
         }

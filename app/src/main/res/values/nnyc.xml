@@ -58,4 +58,11 @@
     <string name="nnyc_shortcut_undo" translatable="false">Ctrl+Z</string>
     <string name="nnyc_reconnect">Reconnect</string>
     <string name="nnyc_host_address_or_code">Host address or connection code</string>
+    <string name="nnyc_tab_input">Input</string>
+    <string name="nnyc_tab_keys">Keys</string>
+    <string name="nnyc_tab_session">Session</string>
+    <string name="nnyc_key_up">Up</string>
+    <string name="nnyc_key_down">Down</string>
+    <string name="nnyc_key_left">Left</string>
+    <string name="nnyc_key_right">Right</string>
 </resources>
