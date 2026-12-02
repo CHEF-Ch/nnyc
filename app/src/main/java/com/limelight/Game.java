@@ -78,8 +78,11 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.PopupMenu;
-import android.view.SubMenu;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -160,7 +163,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private int requestedNotificationOverlayVisibility = View.GONE;
     private TextView performanceOverlayView;
     private View sessionTools;
-    private PopupMenu sessionMenu;
+    private PopupWindow sessionMenu;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -1616,77 +1619,98 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void showSessionTools() {
-        if (!connected || isHidingOverlays || sessionMenu != null) {
+        if (!connected || isHidingOverlays) {
             return;
         }
-        final int keyboard = 1, touchMode = 2, stats = 3, escape = 4,
-                switchWindow = 5, showDesktop = 6, quality = 7, disconnect = 8,
-                nativeTouch = 9, pointer = 10, trackpad = 11;
-        PopupMenu popup = new PopupMenu(this, sessionTools);
-        popup.getMenu().add(0, keyboard, 0, R.string.nnyc_keyboard);
-        SubMenu modes = popup.getMenu().addSubMenu(0, touchMode, 1, R.string.nnyc_input_mode);
-        boolean nativeAvailable = MoonBridge.supportsNativeTouch();
-        modes.add(1, nativeTouch, 0, nativeAvailable ? R.string.nnyc_direct_touch : R.string.nnyc_touch_unavailable)
-                .setEnabled(nativeAvailable);
-        modes.add(1, pointer, 1, R.string.nnyc_absolute_pointer);
-        modes.add(1, trackpad, 2, R.string.nnyc_touchpad);
-        modes.setGroupCheckable(1, true, true);
-        int currentMode = fingerMode == FingerMode.NATIVE_TOUCH ? nativeTouch :
-                (fingerMode == FingerMode.TRACKPAD ? trackpad : pointer);
-        modes.findItem(currentMode).setChecked(true);
-        popup.getMenu().add(0, stats, 2,
-                prefConfig.enablePerfOverlay ? R.string.nnyc_hide_stats : R.string.nnyc_show_stats);
-        popup.getMenu().add(0, escape, 3, R.string.nnyc_escape);
-        popup.getMenu().add(0, switchWindow, 4, R.string.nnyc_switch_window);
-        popup.getMenu().add(0, showDesktop, 5, R.string.nnyc_show_desktop);
-        popup.getMenu().add(0, quality, 6, R.string.nnyc_quality);
-        popup.getMenu().add(0, disconnect, 7, R.string.nnyc_disconnect);
-        popup.setOnMenuItemClickListener(item -> {
-            if (!connected) {
-                return false;
+        if (sessionMenu != null) {
+            sessionMenu.dismiss();
+            return;
+        }
+
+        View panel = getLayoutInflater().inflate(R.layout.nnyc_session_panel, null);
+        View parent = (View) sessionTools.getParent();
+        int margin = sessionDp(14);
+        int width = Math.max(1, Math.min(sessionDp(356), parent.getWidth() - margin * 2));
+        int maxHeight = Math.max(1, parent.getHeight() - margin * 2);
+        panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+
+        PopupWindow popup = new PopupWindow(panel, width, panel.getMeasuredHeight(), true);
+        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);
+        popup.setElevation(sessionDp(16));
+        popup.setOnDismissListener(() -> {
+            sessionMenu = null;
+            if (connected && !isHidingOverlays) {
+                streamView.requestFocus();
             }
-            switch (item.getItemId()) {
-                case keyboard:
-                    streamView.requestFocus();
-                    toggleKeyboard();
-                    break;
-                case nativeTouch:
-                    setTouchMode(FingerMode.NATIVE_TOUCH);
-                    break;
-                case pointer:
-                    setTouchMode(FingerMode.ABSOLUTE_POINTER);
-                    break;
-                case trackpad:
-                    setTouchMode(FingerMode.TRACKPAD);
-                    break;
-                case stats:
-                    prefConfig.enablePerfOverlay = !prefConfig.enablePerfOverlay;
-                    performanceOverlayView.setText(null);
-                    performanceOverlayView.setVisibility(prefConfig.enablePerfOverlay ? View.VISIBLE : View.GONE);
-                    break;
-                case escape:
-                    sendSessionShortcut(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
-                    break;
-                case switchWindow:
-                    sendSessionShortcut(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ALT_LEFT, KeyboardPacket.MODIFIER_ALT);
-                    break;
-                case showDesktop:
-                    sendSessionShortcut(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
-                    break;
-                case quality:
-                    HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), true);
-                    break;
-                case disconnect:
-                    finish();
-                    break;
-                default:
-                    return false;
-            }
-            return true;
         });
-        popup.setOnDismissListener(menu -> sessionMenu = null);
+
+        Button trackpad = panel.findViewById(R.id.nnyc_panel_trackpad);
+        Button pointer = panel.findViewById(R.id.nnyc_panel_pointer);
+        Button touch = panel.findViewById(R.id.nnyc_panel_touch);
+        boolean supportsTouch = MoonBridge.supportsNativeTouch();
+        touch.setEnabled(supportsTouch);
+        if (!supportsTouch) {
+            touch.setContentDescription(getString(R.string.nnyc_touch_unavailable));
+        }
+        Runnable updateMode = () -> {
+            trackpad.setSelected(fingerMode == FingerMode.TRACKPAD);
+            pointer.setSelected(fingerMode == FingerMode.ABSOLUTE_POINTER);
+            touch.setSelected(fingerMode == FingerMode.NATIVE_TOUCH);
+        };
+        trackpad.setOnClickListener(v -> { setTouchMode(FingerMode.TRACKPAD); updateMode.run(); });
+        pointer.setOnClickListener(v -> { setTouchMode(FingerMode.ABSOLUTE_POINTER); updateMode.run(); });
+        touch.setOnClickListener(v -> { setTouchMode(FingerMode.NATIVE_TOUCH); updateMode.run(); });
+        updateMode.run();
+
+        Button stats = panel.findViewById(R.id.nnyc_panel_stats);
+        Runnable updateStats = () -> {
+            stats.setSelected(prefConfig.enablePerfOverlay);
+            stats.setText(prefConfig.enablePerfOverlay ? R.string.nnyc_hide_stats : R.string.nnyc_show_stats);
+        };
+        stats.setOnClickListener(v -> {
+            prefConfig.enablePerfOverlay = !prefConfig.enablePerfOverlay;
+            performanceOverlayView.setText(null);
+            performanceOverlayView.setVisibility(prefConfig.enablePerfOverlay ? View.VISIBLE : View.GONE);
+            updateStats.run();
+        });
+        updateStats.run();
+
+        panel.findViewById(R.id.nnyc_panel_close).setOnClickListener(v -> popup.dismiss());
+        panel.findViewById(R.id.nnyc_panel_keyboard).setOnClickListener(v -> {
+            popup.dismiss();
+            streamView.post(this::toggleKeyboard);
+        });
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_escape, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_tab, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_switch, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ALT_LEFT, KeyboardPacket.MODIFIER_ALT);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_desktop, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
+        panel.findViewById(R.id.nnyc_panel_quality).setOnClickListener(v -> {
+            popup.dismiss();
+            HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), true);
+        });
+        panel.findViewById(R.id.nnyc_panel_disconnect).setOnClickListener(v -> {
+            popup.dismiss();
+            finish();
+        });
+
         sessionMenu = popup;
-        popup.show();
+        int side = sessionTools.getX() < parent.getWidth() / 2f ? Gravity.LEFT : Gravity.RIGHT;
+        popup.showAtLocation(parent, side | Gravity.CENTER_VERTICAL, margin, 0);
+    }
+
+    private int sessionDp(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private void bindSessionShortcut(View panel, PopupWindow popup, int id, int key, int modifierKey, byte modifier) {
+        panel.findViewById(id).setOnClickListener(v -> {
+            popup.dismiss();
+            if (connected) {
+                sendSessionShortcut(key, modifierKey, modifier);
+            }
+        });
     }
 
     private void sendSessionShortcut(int keyCode, int modifierCode, byte modifier) {

@@ -29,4 +29,9 @@
     <string name="nnyc_camera_unavailable">无法打开扫码页面，请直接输入主机地址。</string>
     <string name="nnyc_pair_code_expired">配对码已过期。请在电脑端重新生成，或使用地址手动添加。</string>
     <string name="nnyc_pair_waiting_for_host">请在电脑端 nnyc 点「允许」以完成配对。</string>
+    <string name="nnyc_collapse_controls">收起控制面板</string>
+    <string name="nnyc_panel_pointer_label">鼠标指针</string>
+    <string name="nnyc_panel_touch_label">原生触控</string>
+    <string name="nnyc_panel_shortcuts">快捷操作</string>
+    <string name="nnyc_panel_video">画面</string>
 </resources>

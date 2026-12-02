@@ -31,4 +31,11 @@
     <string name="nnyc_camera_unavailable">The scanner could not open. Enter the host address manually.</string>
     <string name="nnyc_pair_code_expired">This pairing code has expired. Get a new code from the PC, or add by address.</string>
     <string name="nnyc_pair_waiting_for_host">Choose Allow on the computer in nnyc to authorize this device.</string>
+    <string name="nnyc_collapse_controls">Collapse controls</string>
+    <string name="nnyc_panel_pointer_label">Mouse pointer</string>
+    <string name="nnyc_panel_touch_label">Touchscreen</string>
+    <string name="nnyc_panel_shortcuts">Shortcuts</string>
+    <string name="nnyc_panel_video">Display</string>
+    <string name="nnyc_close_glyph" translatable="false">×</string>
+    <string name="nnyc_tab" translatable="false">Tab</string>
 </resources>
