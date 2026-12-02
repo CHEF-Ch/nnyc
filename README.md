@@ -1,4 +1,11 @@
-# Moonlight Android
+# nnyc
+
+nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine as its streaming host and retains the upstream GPL-3.0 license.
+
+The project is in early development. Planned work includes tablet-oriented session controls and a shorter host connection flow.
+
+## Upstream Moonlight Android
+
 
 [![AppVeyor Build Status](https://ci.appveyor.com/api/projects/status/232a8tadrrn8jv0k/branch/master?svg=true)](https://ci.appveyor.com/project/cgutman/moonlight-android/branch/master)
 [![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-android/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-android/)
