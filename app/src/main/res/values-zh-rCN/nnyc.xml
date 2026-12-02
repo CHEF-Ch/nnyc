@@ -3,4 +3,13 @@
     <string name="nnyc_finding_desktop">正在查找 %1$s 的桌面…</string>
     <string name="nnyc_desktop_unavailable">桌面入口不可用，请从应用列表选择。</string>
     <string name="nnyc_other_app_running">主机已有其他应用在串流，可从应用列表切换。</string>
+    <string name="nnyc_session_tools">会话工具</string>
+    <string name="nnyc_keyboard">键盘</string>
+    <string name="nnyc_direct_touch">切换为直接触控</string>
+    <string name="nnyc_touchpad">切换为触控板</string>
+    <string name="nnyc_show_stats">显示性能统计</string>
+    <string name="nnyc_hide_stats">隐藏性能统计</string>
+    <string name="nnyc_switch_window">切换窗口（Alt+Tab）</string>
+    <string name="nnyc_show_desktop">显示桌面（Win+D）</string>
+    <string name="nnyc_disconnect">断开连接</string>
 </resources>

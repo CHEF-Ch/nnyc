@@ -69,6 +69,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.View.OnGenericMotionListener;
 import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
@@ -76,6 +77,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -146,6 +148,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView notificationOverlayView;
     private int requestedNotificationOverlayVisibility = View.GONE;
     private TextView performanceOverlayView;
+    private View sessionTools;
+    private PopupMenu sessionMenu;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -271,6 +275,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         notificationOverlayView = findViewById(R.id.notificationOverlay);
 
         performanceOverlayView = findViewById(R.id.performanceOverlay);
+        sessionTools = findViewById(R.id.nnyc_session_tools);
+        configureSessionTools();
 
         inputCaptureProvider = InputCaptureManager.getInputCaptureProvider(this, this);
 
@@ -492,17 +498,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(keyboardTranslator, null);
 
-        // Initialize touch contexts
-        for (int i = 0; i < touchContextMap.length; i++) {
-            if (!prefConfig.touchscreenTrackpad) {
-                touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView);
-            }
-            else {
-                touchContextMap[i] = new RelativeTouchContext(conn, i,
-                        REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
-                        streamView, prefConfig);
-            }
-        }
+        setTouchMode(prefConfig.touchscreenTrackpad);
 
         if (prefConfig.onscreenController) {
             // create virtual onscreen controller
@@ -597,6 +593,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 performanceOverlayView.setVisibility(View.GONE);
                 notificationOverlayView.setVisibility(View.GONE);
+                sessionTools.setVisibility(View.GONE);
+                if (sessionMenu != null) {
+                    sessionMenu.dismiss();
+                }
 
                 // Disable sensors while in PiP mode
                 controllerHandler.disableSensors();
@@ -618,6 +618,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 notificationOverlayView.setVisibility(requestedNotificationOverlayVisibility);
+                sessionTools.setVisibility(connected ? View.VISIBLE : View.GONE);
 
                 // Enable sensors again after exiting PiP
                 controllerHandler.enableSensors();
@@ -1504,6 +1505,136 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         inputManager.toggleSoftInput(0, 0);
     }
 
+    private void setTouchMode(boolean trackpad) {
+        prefConfig.touchscreenTrackpad = trackpad;
+        for (int i = 0; i < touchContextMap.length; i++) {
+            if (touchContextMap[i] != null) {
+                touchContextMap[i].cancelTouch();
+            }
+            touchContextMap[i] = trackpad
+                    ? new RelativeTouchContext(conn, i, REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
+                            streamView, prefConfig)
+                    : new AbsoluteTouchContext(conn, i, streamView);
+        }
+    }
+
+    private void configureSessionTools() {
+        sessionTools.setOnClickListener(view -> showSessionTools());
+        final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+        sessionTools.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY, startX, startY;
+            private boolean dragging;
+
+            @Override
+            public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        startX = view.getX();
+                        startY = view.getY();
+                        dragging = false;
+                        view.setPressed(true);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = event.getRawX() - downX;
+                        float dy = event.getRawY() - downY;
+                        if (dragging || Math.hypot(dx, dy) > touchSlop) {
+                            dragging = true;
+                            view.setPressed(false);
+                            View parent = (View) view.getParent();
+                            view.setX(Math.max(0, Math.min(parent.getWidth() - view.getWidth(), startX + dx)));
+                            view.setY(Math.max(0, Math.min(parent.getHeight() - view.getHeight(), startY + dy)));
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        view.setPressed(false);
+                        if (!dragging) {
+                            view.performClick();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        view.setPressed(false);
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+    }
+
+    private void showSessionTools() {
+        if (!connected || isHidingOverlays || sessionMenu != null) {
+            return;
+        }
+        final int keyboard = 1, touchMode = 2, stats = 3, escape = 4,
+                switchWindow = 5, showDesktop = 6, disconnect = 7;
+        PopupMenu popup = new PopupMenu(this, sessionTools);
+        popup.getMenu().add(0, keyboard, 0, R.string.nnyc_keyboard);
+        popup.getMenu().add(0, touchMode, 1,
+                prefConfig.touchscreenTrackpad ? R.string.nnyc_direct_touch : R.string.nnyc_touchpad);
+        popup.getMenu().add(0, stats, 2,
+                prefConfig.enablePerfOverlay ? R.string.nnyc_hide_stats : R.string.nnyc_show_stats);
+        popup.getMenu().add(0, escape, 3, R.string.nnyc_escape);
+        popup.getMenu().add(0, switchWindow, 4, R.string.nnyc_switch_window);
+        popup.getMenu().add(0, showDesktop, 5, R.string.nnyc_show_desktop);
+        popup.getMenu().add(0, disconnect, 6, R.string.nnyc_disconnect);
+        popup.setOnMenuItemClickListener(item -> {
+            if (!connected) {
+                return false;
+            }
+            switch (item.getItemId()) {
+                case keyboard:
+                    streamView.requestFocus();
+                    toggleKeyboard();
+                    break;
+                case touchMode:
+                    setTouchMode(!prefConfig.touchscreenTrackpad);
+                    break;
+                case stats:
+                    prefConfig.enablePerfOverlay = !prefConfig.enablePerfOverlay;
+                    performanceOverlayView.setText(null);
+                    performanceOverlayView.setVisibility(prefConfig.enablePerfOverlay ? View.VISIBLE : View.GONE);
+                    break;
+                case escape:
+                    sendSessionShortcut(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
+                    break;
+                case switchWindow:
+                    sendSessionShortcut(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ALT_LEFT, KeyboardPacket.MODIFIER_ALT);
+                    break;
+                case showDesktop:
+                    sendSessionShortcut(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
+                    break;
+                case disconnect:
+                    finish();
+                    break;
+                default:
+                    return false;
+            }
+            return true;
+        });
+        popup.setOnDismissListener(menu -> sessionMenu = null);
+        sessionMenu = popup;
+        popup.show();
+    }
+
+    private void sendSessionShortcut(int keyCode, int modifierCode, byte modifier) {
+        short key = keyboardTranslator.translate(keyCode, -1);
+        short modifierKey = keyboardTranslator.translate(modifierCode, -1);
+        if (key == 0 || (modifier != 0 && modifierKey == 0) || modifierFlags != 0) {
+            return;
+        }
+
+        if (modifierKey != 0) {
+            conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
+        }
+        conn.sendKeyboardInput(key, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
+        conn.sendKeyboardInput(key, KeyboardPacket.KEY_UP, modifier, (byte) 0);
+        if (modifierKey != 0) {
+            conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_UP, (byte) 0, (byte) 0);
+        }
+    }
+
     private byte getLiTouchTypeFromEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -2228,6 +2359,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void stopConnection() {
         if (connecting || connected) {
             connecting = connected = false;
+            sessionTools.setVisibility(View.GONE);
+            if (sessionMenu != null) {
+                sessionMenu.dismiss();
+            }
             updatePipAutoEnter();
 
             controllerHandler.stop();
@@ -2412,6 +2547,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 connected = true;
+                sessionTools.setVisibility(isHidingOverlays ? View.GONE : View.VISIBLE);
                 connecting = false;
                 updatePipAutoEnter();
 

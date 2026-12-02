@@ -3,4 +3,15 @@
     <string name="nnyc_finding_desktop">Finding the desktop on %1$s…</string>
     <string name="nnyc_desktop_unavailable">Desktop unavailable. Choose an app to continue.</string>
     <string name="nnyc_other_app_running">Another app is already running. Open the app list to switch.</string>
+    <string name="nnyc_tools_glyph" translatable="false">⋯</string>
+    <string name="nnyc_session_tools">Session controls</string>
+    <string name="nnyc_keyboard">Keyboard</string>
+    <string name="nnyc_direct_touch">Switch to direct touch</string>
+    <string name="nnyc_touchpad">Switch to touchpad</string>
+    <string name="nnyc_show_stats">Show performance stats</string>
+    <string name="nnyc_hide_stats">Hide performance stats</string>
+    <string name="nnyc_escape" translatable="false">Esc</string>
+    <string name="nnyc_switch_window">Switch window (Alt+Tab)</string>
+    <string name="nnyc_show_desktop">Show desktop (Win+D)</string>
+    <string name="nnyc_disconnect">Disconnect</string>
 </resources>
