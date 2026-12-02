@@ -38,7 +38,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.ServiceConnection;
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Build;
+import android.graphics.Insets;
+import android.view.WindowInsets;
+import android.view.ViewGroup;
 import android.provider.Settings;
 import android.os.IBinder;
 import android.view.KeyEvent;
@@ -289,7 +294,18 @@ public class AddComputerManually extends Activity {
         UiHelper.notifyNewRootView(this);
 
         this.hostText = findViewById(R.id.hostTextView);
-        hostText.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        findViewById(R.id.nnyc_add_back).setOnClickListener(v -> finish());
+        sizeFormForWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            View content = findViewById(android.R.id.content);
+            content.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+            content.requestApplyInsets();
+        }
         hostText.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView textView, int actionId, KeyEvent keyEvent) {
@@ -335,6 +351,21 @@ public class AddComputerManually extends Activity {
         // Bind to the ComputerManager service
         bindService(new Intent(AddComputerManually.this,
                     ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        sizeFormForWindow();
+    }
+
+    private void sizeFormForWindow() {
+        View form = findViewById(R.id.nnyc_add_form);
+        ViewGroup.LayoutParams params = form.getLayoutParams();
+        params.width = getResources().getConfiguration().screenWidthDp >= 600
+                ? Math.round(520 * getResources().getDisplayMetrics().density)
+                : ViewGroup.LayoutParams.MATCH_PARENT;
+        form.setLayoutParams(params);
     }
 
     private void openScanner() {
@@ -423,6 +454,6 @@ public class AddComputerManually extends Activity {
             return true;
         }
         computersToAdd.add(new AddRequest(hostAddress, usePairingCode ? pairingRaw : null));
-        return false;
+        return true;
     }
 }

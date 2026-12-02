@@ -29,19 +29,25 @@
             android:textSize="23sp"
             android:fontFamily="sans-serif-medium" />
 
-        <Button
+        <ImageButton
             android:id="@+id/settingsButton"
-            style="@style/NnycHomeButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/nnyc_settings_title" />
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nnyc_settings_title"
+            android:padding="12dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/nnyc_home_action" />
 
-        <Button
+        <ImageButton
             android:id="@+id/helpButton"
-            style="@style/NnycHomeButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/nnyc_help_action" />
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/nnyc_help_action"
+            android:padding="12dp"
+            android:src="@drawable/ic_help"
+            android:tint="@color/nnyc_home_action" />
     </LinearLayout>
 
     <LinearLayout

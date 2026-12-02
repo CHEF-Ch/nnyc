@@ -57,4 +57,5 @@
     <string name="nnyc_shortcut_paste" translatable="false">Ctrl+V</string>
     <string name="nnyc_shortcut_undo" translatable="false">Ctrl+Z</string>
     <string name="nnyc_reconnect">Reconnect</string>
+    <string name="nnyc_host_address_or_code">Host address or connection code</string>
 </resources>
