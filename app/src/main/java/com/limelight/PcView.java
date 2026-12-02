@@ -641,7 +641,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 } else if (latest.runningGameId != 0 && latest.runningGameId != selected.getAppId()) {
                     Toast.makeText(this, R.string.nnyc_other_app_running, Toast.LENGTH_SHORT).show();
                 } else {
-                    ServerHelper.doStart(this, selected, latest, binder);
+                    ServerHelper.doStart(this, selected, latest, binder, true);
                     return;
                 }
                 doAppList(latest, false, false);

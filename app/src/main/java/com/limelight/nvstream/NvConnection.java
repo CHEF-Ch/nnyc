@@ -219,7 +219,9 @@ public class NvConnection {
         return StreamConfiguration.STREAM_CFG_AUTO;
     }
     
-    private boolean startApp() throws XmlPullParserException, IOException
+    private enum StartResult { STARTED, FAILED, CONFLICT }
+
+    private StartResult startApp() throws XmlPullParserException, IOException
     {
         NvHTTP h = new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider);
 
@@ -228,7 +230,7 @@ public class NvConnection {
         context.serverAppVersion = h.getServerVersion(serverInfo);
         if (context.serverAppVersion == null) {
             context.connListener.displayMessage("Server version malformed");
-            return false;
+            return StartResult.FAILED;
         }
 
         ComputerDetails details = h.getComputerDetails(serverInfo);
@@ -239,7 +241,7 @@ public class NvConnection {
                 
         if (h.getPairState(serverInfo) != PairingManager.PairState.PAIRED) {
             context.connListener.displayMessage("Device not paired with computer");
-            return false;
+            return StartResult.FAILED;
         }
 
         context.serverCodecModeSupport = (int)h.getServerCodecModeSupport(serverInfo);
@@ -258,12 +260,12 @@ public class NvConnection {
         if ((context.streamConfig.getWidth() > 4096 || context.streamConfig.getHeight() > 4096) &&
                 (h.getServerCodecModeSupport(serverInfo) & 0x200) == 0 && context.isNvidiaServerSoftware) {
             context.connListener.displayMessage("Your host PC does not support streaming at resolutions above 4K.");
-            return false;
+            return StartResult.FAILED;
         }
         else if ((context.streamConfig.getWidth() > 4096 || context.streamConfig.getHeight() > 4096) &&
                 (context.streamConfig.getSupportedVideoFormats() & ~MoonBridge.VIDEO_FORMAT_MASK_H264) == 0) {
             context.connListener.displayMessage("Your streaming device must support HEVC or AV1 to stream at resolutions above 4K.");
-            return false;
+            return StartResult.FAILED;
         }
         else if (context.streamConfig.getHeight() >= 2160 && !h.supports4K(serverInfo)) {
             // Client wants 4K but the server can't do it
@@ -303,45 +305,47 @@ public class NvConnection {
             app = h.getAppByName(context.streamConfig.getApp().getAppName());
             if (app == null) {
                 context.connListener.displayMessage("The app " + context.streamConfig.getApp().getAppName() + " is not in GFE app list");
-                return false;
+                return StartResult.FAILED;
             }
         }
         
-        // If there's a game running, resume it
-        if (h.getCurrentGame(serverInfo) != 0) {
-            try {
-                if (h.getCurrentGame(serverInfo) == app.getAppId()) {
-                    if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
-                        context.connListener.displayMessage("Failed to resume existing session");
-                        return false;
-                    }
-                } else {
-                    return quitAndLaunch(h, context);
-                }
-            } catch (HostHttpResponseException e) {
-                if (e.getErrorCode() == 470) {
-                    // This is the error you get when you try to resume a session that's not yours.
-                    // Because this is fairly common, we'll display a more detailed message.
-                    context.connListener.displayMessage("This session wasn't started by this device," +
-                            " so it cannot be resumed. End streaming on the original " +
-                            "device or the PC itself and try again. (Error code: "+e.getErrorCode()+")");
-                    return false;
-                }
-                else if (e.getErrorCode() == 525) {
-                    context.connListener.displayMessage("The application is minimized. Resume it on the PC manually or " +
-                            "quit the session and start streaming again.");
-                    return false;
-                } else {
-                    throw e;
-                }
+        SessionLaunchAction action = SessionLaunchAction.choose(details.runningGameId, app.getAppId(),
+                context.streamConfig.shouldPreserveRunningApp());
+        if (action == SessionLaunchAction.KEEP_CURRENT) {
+            return StartResult.CONFLICT;
+        }
+        if (action == SessionLaunchAction.LAUNCH) {
+            return launchNotRunningApp(h, context) ? StartResult.STARTED : StartResult.FAILED;
+        }
+
+        try {
+            if (action == SessionLaunchAction.REPLACE) {
+                return quitAndLaunch(h, context) ? StartResult.STARTED : StartResult.FAILED;
             }
-            
-            LimeLog.info("Resumed existing game session");
-            return true;
+            if (!h.launchApp(context, "resume", app.getAppId(), context.negotiatedHdr)) {
+                context.connListener.displayMessage("Failed to resume existing session");
+                return StartResult.FAILED;
+            }
+        } catch (HostHttpResponseException e) {
+            if (e.getErrorCode() == 470) {
+                // This is the error you get when you try to resume a session that's not yours.
+                // Because this is fairly common, we'll display a more detailed message.
+                context.connListener.displayMessage("This session wasn't started by this device," +
+                        " so it cannot be resumed. End streaming on the original " +
+                        "device or the PC itself and try again. (Error code: "+e.getErrorCode()+")");
+                return StartResult.FAILED;
+            }
+            else if (e.getErrorCode() == 525) {
+                context.connListener.displayMessage("The application is minimized. Resume it on the PC manually or " +
+                        "quit the session and start streaming again.");
+                return StartResult.FAILED;
+            } else {
+                throw e;
+            }
         }
-        else {
-            return launchNotRunningApp(h, context);
-        }
+
+        LimeLog.info("Resumed existing game session");
+        return StartResult.STARTED;
     }
 
     protected boolean quitAndLaunch(NvHTTP h, ConnectionContext context) throws IOException,
@@ -391,7 +395,12 @@ public class NvConnection {
                 context.connListener.stageStarting(appName);
 
                 try {
-                    if (!startApp()) {
+                    StartResult result = startApp();
+                    if (result == StartResult.CONFLICT) {
+                        context.connListener.sessionLaunchConflict();
+                        return;
+                    }
+                    if (result == StartResult.FAILED) {
                         context.connListener.stageFailed(appName, 0, 0);
                         return;
                     }

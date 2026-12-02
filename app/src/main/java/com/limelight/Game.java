@@ -184,6 +184,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public static final String EXTRA_PC_UUID = "UUID";
     public static final String EXTRA_PC_NAME = "PcName";
     public static final String EXTRA_APP_HDR = "HDR";
+    public static final String EXTRA_PRESERVE_RUNNING_APP = "PreserveRunningApp";
     public static final String EXTRA_SERVER_CERT = "ServerCert";
 
     @Override
@@ -475,6 +476,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setLaunchRefreshRate(prefConfig.fps)
                 .setRefreshRate(chosenFrameRate)
                 .setApp(app)
+                .setPreserveRunningApp(getIntent().getBooleanExtra(EXTRA_PRESERVE_RUNNING_APP, false))
                 .setBitrate(prefConfig.bitrate)
                 .setEnableSops(prefConfig.enableSops)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
@@ -2387,6 +2389,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
             }.start();
         }
+    }
+
+    @Override
+    public void sessionLaunchConflict() {
+        runOnUiThread(() -> {
+            if (spinner != null) {
+                spinner.dismiss();
+                spinner = null;
+            }
+            if (!displayedFailureDialog && !isFinishing()) {
+                displayedFailureDialog = true;
+                Dialog.displayDialog(this, getString(R.string.conn_error_title),
+                        getString(R.string.nnyc_other_app_running), true);
+            }
+        });
     }
 
     @Override

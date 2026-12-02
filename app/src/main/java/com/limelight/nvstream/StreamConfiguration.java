@@ -11,6 +11,7 @@ public class StreamConfiguration {
     public static final int STREAM_CFG_AUTO = 2;
     
     private NvApp app;
+    private boolean preserveRunningApp;
     private int width, height;
     private int refreshRate;
     private int launchRefreshRate;
@@ -32,6 +33,11 @@ public class StreamConfiguration {
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
         
+        public Builder setPreserveRunningApp(boolean preserveRunningApp) {
+            config.preserveRunningApp = preserveRunningApp;
+            return this;
+        }
+
         public StreamConfiguration.Builder setApp(NvApp app) {
             config.app = app;
             return this;
@@ -172,6 +178,10 @@ public class StreamConfiguration {
     
     public int getMaxPacketSize() {
         return maxPacketSize;
+    }
+
+    public boolean shouldPreserveRunningApp() {
+        return preserveRunningApp;
     }
 
     public NvApp getApp() {
