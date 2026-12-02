@@ -18,4 +18,9 @@
     <string name="nnyc_scan_host_hint">Scan the QR shown by nnyc on your computer</string>
     <string name="nnyc_invalid_host_code">This code is not a supported nnyc host code.</string>
     <string name="nnyc_private_host_unreachable">Could not reach this private address. Check that Sunshine is running, both networks can route to the host, and the host firewall allows this device.</string>
+    <string name="nnyc_quality">Stream quality preset</string>
+    <string name="nnyc_quality_next_connection">Quality preset for the next connection</string>
+    <string name="nnyc_quality_global">Use global settings</string>
+    <string name="nnyc_quality_office">Clear desktop · 1440p60 · 40 Mbps</string>
+    <string name="nnyc_quality_game">Smooth play · 1080p60 · 15 Mbps</string>
 </resources>

@@ -16,4 +16,9 @@
     <string name="nnyc_scan_host_hint">扫描电脑端 nnyc 显示的二维码</string>
     <string name="nnyc_invalid_host_code">此二维码或连接码无法用于添加 nnyc 主机。</string>
     <string name="nnyc_private_host_unreachable">无法访问此私网地址。请检查 Sunshine 是否运行、两端网络是否互通，以及主机防火墙是否允许这台设备。</string>
+    <string name="nnyc_quality">画质预设</string>
+    <string name="nnyc_quality_next_connection">画质预设将在下次连接时生效</string>
+    <string name="nnyc_quality_global">使用全局设置</string>
+    <string name="nnyc_quality_office">清晰办公 · 1440p60 · 40 Mbps</string>
+    <string name="nnyc_quality_game">流畅游戏 · 1080p60 · 15 Mbps</string>
 </resources>

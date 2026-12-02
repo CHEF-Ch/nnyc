@@ -18,6 +18,7 @@ import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.GlPreferences;
+import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
@@ -121,6 +122,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int TEST_NETWORK_ID = 10;
     private final static int GAMESTREAM_EOL_ID = 11;
     private final static int OPEN_DESKTOP_ID = 12;
+    private final static int QUALITY_PRESET_ID = 13;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -383,7 +385,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             menu.add(Menu.NONE, FULL_APP_LIST_ID, 4, getResources().getString(R.string.pcview_menu_app_list));
         }
 
-        menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
+        if (computer.details.pairState == PairState.PAIRED) {
+            menu.add(Menu.NONE, QUALITY_PRESET_ID, 5, R.string.nnyc_quality);
+        }
+        menu.add(Menu.NONE, TEST_NETWORK_ID, 6, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
     }
@@ -694,6 +699,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         removeComputer(computer.details);
                     }
                 }, null);
+                return true;
+
+            case QUALITY_PRESET_ID:
+                HostStreamPreset.showPicker(this, computer.details.uuid, false);
                 return true;
 
             case OPEN_DESKTOP_ID:

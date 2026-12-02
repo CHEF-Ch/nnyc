@@ -28,6 +28,7 @@ import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
+import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
@@ -221,6 +222,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         // Enter landscape unless we're on a square screen
@@ -1568,7 +1570,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
         final int keyboard = 1, touchMode = 2, stats = 3, escape = 4,
-                switchWindow = 5, showDesktop = 6, disconnect = 7;
+                switchWindow = 5, showDesktop = 6, quality = 7, disconnect = 8;
         PopupMenu popup = new PopupMenu(this, sessionTools);
         popup.getMenu().add(0, keyboard, 0, R.string.nnyc_keyboard);
         popup.getMenu().add(0, touchMode, 1,
@@ -1578,7 +1580,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         popup.getMenu().add(0, escape, 3, R.string.nnyc_escape);
         popup.getMenu().add(0, switchWindow, 4, R.string.nnyc_switch_window);
         popup.getMenu().add(0, showDesktop, 5, R.string.nnyc_show_desktop);
-        popup.getMenu().add(0, disconnect, 6, R.string.nnyc_disconnect);
+        popup.getMenu().add(0, quality, 6, R.string.nnyc_quality);
+        popup.getMenu().add(0, disconnect, 7, R.string.nnyc_disconnect);
         popup.setOnMenuItemClickListener(item -> {
             if (!connected) {
                 return false;
@@ -1604,6 +1607,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     break;
                 case showDesktop:
                     sendSessionShortcut(KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
+                    break;
+                case quality:
+                    HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), true);
                     break;
                 case disconnect:
                     finish();
