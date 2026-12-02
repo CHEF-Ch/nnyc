@@ -6,8 +6,8 @@
     <string name="nnyc_tools_glyph" translatable="false">⋯</string>
     <string name="nnyc_session_tools">Session controls</string>
     <string name="nnyc_keyboard">Keyboard</string>
-    <string name="nnyc_direct_touch">Switch to direct touch</string>
-    <string name="nnyc_touchpad">Switch to touchpad</string>
+    <string name="nnyc_direct_touch">Native touchscreen</string>
+    <string name="nnyc_touchpad">Touchpad</string>
     <string name="nnyc_show_stats">Show performance stats</string>
     <string name="nnyc_hide_stats">Hide performance stats</string>
     <string name="nnyc_escape" translatable="false">Esc</string>
@@ -23,4 +23,7 @@
     <string name="nnyc_quality_global">Use global settings</string>
     <string name="nnyc_quality_office">Clear desktop · 1440p60 · 40 Mbps</string>
     <string name="nnyc_quality_game">Smooth play · 1080p60 · 15 Mbps</string>
+    <string name="nnyc_input_mode">Finger input</string>
+    <string name="nnyc_absolute_pointer">Absolute mouse pointer</string>
+    <string name="nnyc_touch_unavailable">Native touchscreen (host unsupported)</string>
 </resources>

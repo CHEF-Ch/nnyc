@@ -5,8 +5,8 @@
     <string name="nnyc_other_app_running">主机已有其他应用在串流，可从应用列表切换。</string>
     <string name="nnyc_session_tools">会话工具</string>
     <string name="nnyc_keyboard">键盘</string>
-    <string name="nnyc_direct_touch">切换为直接触控</string>
-    <string name="nnyc_touchpad">切换为触控板</string>
+    <string name="nnyc_direct_touch">原生触摸屏</string>
+    <string name="nnyc_touchpad">触控板</string>
     <string name="nnyc_show_stats">显示性能统计</string>
     <string name="nnyc_hide_stats">隐藏性能统计</string>
     <string name="nnyc_switch_window">切换窗口（Alt+Tab）</string>
@@ -21,4 +21,7 @@
     <string name="nnyc_quality_global">使用全局设置</string>
     <string name="nnyc_quality_office">清晰办公 · 1440p60 · 40 Mbps</string>
     <string name="nnyc_quality_game">流畅游戏 · 1080p60 · 15 Mbps</string>
+    <string name="nnyc_input_mode">手指输入方式</string>
+    <string name="nnyc_absolute_pointer">绝对定位鼠标</string>
+    <string name="nnyc_touch_unavailable">原生触摸屏（主机未声明支持）</string>
 </resources>

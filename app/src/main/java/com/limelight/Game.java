@@ -79,6 +79,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.PopupMenu;
+import android.view.SubMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -97,7 +98,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         PerfOverlayListener, UsbDriverService.UsbDriverStateListener, View.OnKeyListener {
     private int lastButtonState = 0;
 
-    // Only 2 touches are supported
+    private enum FingerMode { NATIVE_TOUCH, ABSOLUTE_POINTER, TRACKPAD }
+    private FingerMode fingerMode;
+    private final NativeTouchContacts nativeContacts = new NativeTouchContacts();
+    private boolean waitForFingerDown;
+    private static final int MAX_TOUCH_CANCEL_RETRIES = 4;
+    private static final long TOUCH_CANCEL_RETRY_MS = 35;
+    private int touchCancelRetries;
+    private final Runnable retryNativeTouchCancel = this::cancelNativeTouch;
+
+    // Mouse emulation uses a primary and a secondary finger.
     private final TouchContext[] touchContextMap = new TouchContext[2];
     private long threeFingerDownTime = 0;
 
@@ -502,7 +512,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(keyboardTranslator, null);
 
-        setTouchMode(prefConfig.touchscreenTrackpad);
+        setTouchMode(prefConfig.touchscreenTrackpad ? FingerMode.TRACKPAD : FingerMode.ABSOLUTE_POINTER);
 
         if (prefConfig.onscreenController) {
             // create virtual onscreen controller
@@ -750,6 +760,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // We can't guarantee the state of modifiers keys which may have
         // lifted while focus was not on us. Clear the modifier state.
         this.modifierFlags = 0;
+        if (!hasFocus) {
+            releaseFingerInput();
+        }
 
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.
@@ -1164,6 +1177,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
         else {
+            releaseFingerInput();
             inputCaptureProvider.disableCapture();
         }
 
@@ -1509,13 +1523,47 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         inputManager.toggleSoftInput(0, 0);
     }
 
-    private void setTouchMode(boolean trackpad) {
-        prefConfig.touchscreenTrackpad = trackpad;
-        for (int i = 0; i < touchContextMap.length; i++) {
-            if (touchContextMap[i] != null) {
-                touchContextMap[i].cancelTouch();
+    private void cancelNativeTouch() {
+        if (!connected || !nativeContacts.hasContacts()) {
+            return;
+        }
+        int result = conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
+                0, 0, 0, 0, 0, MoonBridge.LI_ROT_UNKNOWN);
+        if (result == 0) {
+            nativeContacts.clear();
+        } else if (touchCancelRetries < MAX_TOUCH_CANCEL_RETRIES) {
+            touchCancelRetries++;
+            streamView.postDelayed(retryNativeTouchCancel, TOUCH_CANCEL_RETRY_MS);
+        }
+    }
+
+    private void releaseFingerInput() {
+        if (nativeContacts.hasContacts()) {
+            streamView.removeCallbacks(retryNativeTouchCancel);
+            touchCancelRetries = 0;
+            cancelNativeTouch();
+        }
+        for (TouchContext context : touchContextMap) {
+            if (context != null) {
+                context.cancelTouch();
             }
-            touchContextMap[i] = trackpad
+        }
+        waitForFingerDown = true;
+        threeFingerDownTime = 0;
+    }
+
+    private void setTouchMode(FingerMode mode) {
+        if (fingerMode == mode) {
+            return;
+        }
+        releaseFingerInput();
+        fingerMode = mode;
+        for (int i = 0; i < touchContextMap.length; i++) {
+            if (mode == FingerMode.NATIVE_TOUCH) {
+                touchContextMap[i] = null;
+                continue;
+            }
+            touchContextMap[i] = mode == FingerMode.TRACKPAD
                     ? new RelativeTouchContext(conn, i, REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
                             streamView, prefConfig)
                     : new AbsoluteTouchContext(conn, i, streamView);
@@ -1572,11 +1620,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
         final int keyboard = 1, touchMode = 2, stats = 3, escape = 4,
-                switchWindow = 5, showDesktop = 6, quality = 7, disconnect = 8;
+                switchWindow = 5, showDesktop = 6, quality = 7, disconnect = 8,
+                nativeTouch = 9, pointer = 10, trackpad = 11;
         PopupMenu popup = new PopupMenu(this, sessionTools);
         popup.getMenu().add(0, keyboard, 0, R.string.nnyc_keyboard);
-        popup.getMenu().add(0, touchMode, 1,
-                prefConfig.touchscreenTrackpad ? R.string.nnyc_direct_touch : R.string.nnyc_touchpad);
+        SubMenu modes = popup.getMenu().addSubMenu(0, touchMode, 1, R.string.nnyc_input_mode);
+        boolean nativeAvailable = MoonBridge.supportsNativeTouch();
+        modes.add(1, nativeTouch, 0, nativeAvailable ? R.string.nnyc_direct_touch : R.string.nnyc_touch_unavailable)
+                .setEnabled(nativeAvailable);
+        modes.add(1, pointer, 1, R.string.nnyc_absolute_pointer);
+        modes.add(1, trackpad, 2, R.string.nnyc_touchpad);
+        modes.setGroupCheckable(1, true, true);
+        int currentMode = fingerMode == FingerMode.NATIVE_TOUCH ? nativeTouch :
+                (fingerMode == FingerMode.TRACKPAD ? trackpad : pointer);
+        modes.findItem(currentMode).setChecked(true);
         popup.getMenu().add(0, stats, 2,
                 prefConfig.enablePerfOverlay ? R.string.nnyc_hide_stats : R.string.nnyc_show_stats);
         popup.getMenu().add(0, escape, 3, R.string.nnyc_escape);
@@ -1593,8 +1650,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     streamView.requestFocus();
                     toggleKeyboard();
                     break;
-                case touchMode:
-                    setTouchMode(!prefConfig.touchscreenTrackpad);
+                case nativeTouch:
+                    setTouchMode(FingerMode.NATIVE_TOUCH);
+                    break;
+                case pointer:
+                    setTouchMode(FingerMode.ABSOLUTE_POINTER);
+                    break;
+                case trackpad:
+                    setTouchMode(FingerMode.TRACKPAD);
                     break;
                 case stats:
                     prefConfig.enablePerfOverlay = !prefConfig.enablePerfOverlay;
@@ -1889,33 +1952,40 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 normalizedCoords[0], normalizedCoords[1],
                 getPressureOrDistance(event, pointerIndex),
                 normalizedContactArea[0], normalizedContactArea[1],
-                getRotationDegrees(event, pointerIndex)) != MoonBridge.LI_ERR_UNSUPPORTED;
+                getRotationDegrees(event, pointerIndex)) == 0;
     }
 
-    private boolean trySendTouchEvent(View view, MotionEvent event) {
-        byte eventType = getLiTouchTypeFromEvent(event);
-        if (eventType < 0) {
-            return false;
+    private void sendNativeFingerInput(View view, MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL) {
+            releaseFingerInput();
+            return;
         }
-
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            // Move events may impact all active pointers
+        if (action == MotionEvent.ACTION_MOVE) {
             for (int i = 0; i < event.getPointerCount(); i++) {
-                if (!sendTouchEventForPointer(view, event, eventType, i)) {
-                    return false;
+                if (nativeContacts.contains(event.getPointerId(i))) {
+                    sendTouchEventForPointer(view, event, MoonBridge.LI_TOUCH_EVENT_MOVE, i);
                 }
             }
-            return true;
+            return;
         }
-        else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            // Cancel impacts all active pointers
-            return conn.sendTouchEvent(MoonBridge.LI_TOUCH_EVENT_CANCEL_ALL, 0,
-                    0, 0, 0, 0, 0,
-                    MoonBridge.LI_ROT_UNKNOWN) != MoonBridge.LI_ERR_UNSUPPORTED;
+        int index = event.getActionIndex();
+        int id = event.getPointerId(index);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            float x = event.getX(index) - (view == streamView ? 0 : streamView.getX());
+            float y = event.getY(index) - (view == streamView ? 0 : streamView.getY());
+            if (nativeContacts.begin(id, x, y, streamView.getWidth(), streamView.getHeight()) &&
+                    !sendTouchEventForPointer(view, event, MoonBridge.LI_TOUCH_EVENT_DOWN, index)) {
+                nativeContacts.end(id);
+            }
         }
-        else {
-            // Up, Down, and Hover events are specific to the action index
-            return sendTouchEventForPointer(view, event, eventType, event.getActionIndex());
+        else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) &&
+                nativeContacts.contains(id)) {
+            if (sendTouchEventForPointer(view, event, getLiTouchTypeFromEvent(event), index)) {
+                nativeContacts.end(id);
+            } else {
+                releaseFingerInput();
+            }
         }
     }
 
@@ -2139,10 +2209,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     return true;
                 }
 
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    if (waitForFingerDown && nativeContacts.hasContacts()) {
+                        // Retry the cleanup before accepting another gesture.
+                        releaseFingerInput();
+                    }
+                    waitForFingerDown = nativeContacts.hasContacts();
+                }
+                if (waitForFingerDown || !connected) {
+                    return true;
+                }
+                if (fingerMode == FingerMode.NATIVE_TOUCH) {
+                    // Forward all fingers. The keyboard remains accessible through session controls.
+                    sendNativeFingerInput(view, event);
+                    return true;
+                }
+
                 // If this is the parent view, we'll offset our coordinates to appear as if they
                 // are relative to the StreamView like our StreamView touch events are.
                 float xOffset, yOffset;
-                if (view != streamView && !prefConfig.touchscreenTrackpad) {
+                if (view != streamView && fingerMode == FingerMode.ABSOLUTE_POINTER) {
                     xOffset = -streamView.getX();
                     yOffset = -streamView.getY();
                 }
@@ -2170,15 +2256,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                     return true;
                 }
-
-                // TODO: Re-enable native touch when have a better solution for handling
-                // cancelled touches from Android gestures and 3 finger taps to activate
-                // the software keyboard.
-                /*if (!prefConfig.touchscreenTrackpad && trySendTouchEvent(view, event)) {
-                    // If this host supports touch events and absolute touch is enabled,
-                    // send it directly as a touch event.
-                    return true;
-                }*/
 
                 TouchContext context = getTouchContext(actionIndex);
                 if (context == null) {
@@ -2366,7 +2443,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void stopConnection() {
         if (connecting || connected) {
+            releaseFingerInput();
             connecting = connected = false;
+            streamView.removeCallbacks(retryNativeTouchCancel);
+            nativeContacts.clear();
             sessionTools.setVisibility(View.GONE);
             if (sessionMenu != null) {
                 sessionMenu.dismiss();
