@@ -12,6 +12,8 @@ import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.concurrent.LinkedBlockingQueue;
 
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import com.limelight.binding.PlatformBinding;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.R;
@@ -28,6 +30,7 @@ import android.app.Service;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.ServiceConnection;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -181,7 +184,7 @@ public class AddComputerManually extends Activity {
             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getResources().getString(R.string.addpc_unknown_host), false);
         }
         else if (wrongSiteLocal) {
-            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getResources().getString(R.string.addpc_wrong_sitelocal), false);
+            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getString(R.string.nnyc_private_host_unreachable), false);
         }
         else if (!success) {
             String dialogText;
@@ -303,9 +306,39 @@ public class AddComputerManually extends Activity {
             }
         });
 
+        View scanButton = findViewById(R.id.nnyc_scan_host);
+        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            scanButton.setOnClickListener(view -> new IntentIntegrator(this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false)
+                    .setPrompt(getString(R.string.nnyc_scan_host_hint))
+                    .initiateScan());
+        } else {
+            scanButton.setVisibility(View.GONE);
+        }
+
         // Bind to the ComputerManager service
         bindService(new Intent(AddComputerManually.this,
                     ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (result == null) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        if (result.getContents() == null) {
+            return;
+        }
+        String authority = HostCode.parse(result.getContents());
+        if (authority == null) {
+            Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
+            return;
+        }
+        hostText.setText(authority);
     }
 
     // Returns true if the event should be eaten
@@ -317,6 +350,13 @@ public class AddComputerManually extends Activity {
             return true;
         }
 
+        if (hostAddress.regionMatches(true, 0, "nnyc:", 0, 5)) {
+            hostAddress = HostCode.parse(hostAddress);
+            if (hostAddress == null) {
+                Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
+                return true;
+            }
+        }
         computersToAdd.add(hostAddress);
         return false;
     }
