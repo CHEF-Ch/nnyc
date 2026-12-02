@@ -41,7 +41,7 @@
             android:title="@string/title_checkbox_stretch_video"
             android:defaultValue="false" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="@string/category_audio_settings">
+    <PreferenceCategory android:title="@string/category_audio_settings" android:key="category_audio_settings">
         <ListPreference
             android:key="list_audio_config"
             android:title="@string/title_audio_config_list"

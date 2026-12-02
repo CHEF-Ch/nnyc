@@ -34,4 +34,19 @@
     <string name="nnyc_panel_touch_label">原生触控</string>
     <string name="nnyc_panel_shortcuts">快捷操作</string>
     <string name="nnyc_panel_video">画面</string>
+    <string name="nnyc_my_devices">我的设备</string>
+    <string name="nnyc_add_device">添加设备</string>
+    <string name="nnyc_settings_title">设置</string>
+    <string name="nnyc_help_action">帮助</string>
+    <string name="nnyc_empty_devices">还没有设备。可扫描电脑端的配对码添加。</string>
+    <string name="nnyc_manage_device">管理</string>
+    <string name="nnyc_status_connected">在线 · 已配对</string>
+    <string name="nnyc_status_needs_pairing">在线 · 待配对</string>
+    <string name="nnyc_pair_device">配对</string>
+    <string name="nnyc_settings_back">返回</string>
+    <string name="nnyc_settings_group">设置分类</string>
+    <string name="nnyc_settings_av">画质与声音</string>
+    <string name="nnyc_settings_input">输入与手柄</string>
+    <string name="nnyc_settings_experience">应用与主机</string>
+    <string name="nnyc_reconnect">重新连接</string>
 </resources>

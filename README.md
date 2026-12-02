@@ -16,15 +16,15 @@ To build the integrated setup with an official Windows x64 MSI of the pinned ver
 
 ## Windows and Android pairing
 
-The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. It uses the existing Sunshine service and needs the .NET 8 Desktop Runtime on Windows x64.
+The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. The framework-dependent standalone build uses the .NET 8 Desktop Runtime. The integrated installer includes its own runtime.
 
 For assisted pairing, choose **扫码配对** on the Windows helper and enter the Sunshine management credentials in the local Windows window. Scan the resulting two-minute code in nnyc, confirm the address, and approve the matching request on the computer. The assistant uses Sunshine's local PIN API, and Android checks the Sunshine certificate against the code. The credentials stay in memory in the Windows helper. The basic connection QR and pasted addresses also work with the standard manual PIN flow.
 
 If the Sunshine service protects its credential directory, export only the Sunshine public `cacert.pem` with administrator access to `%LOCALAPPDATA%/nnyc/sunshine-public-cert.pem` for the Windows user running the helper. The assistant checks this certificate against the service before sending management credentials.
 
-For a paired online host, **Open desktop** starts a matching Desktop session directly. Tap the host itself for other apps. If a different app is running, the desktop shortcut leaves it running. You can explicitly switch from the app list. During a stream, drag the **⋯** button or tap it to open the side panel for input, keyboard, shortcuts, quality, and performance stats. Finger input offers a touchpad, an absolute mouse pointer and native multitouch when the host advertises support. In native touch mode, use the menu to open the keyboard. Per-host quality presets become active at the next connection.
+For a paired online host, **Open desktop** starts a matching Desktop session directly. Tap the host itself for other apps. If a different app is running, the desktop shortcut leaves it running. You can explicitly switch from the app list. On Android, the device home fits phone and tablet widths, and settings are grouped into video and audio, input, app and host, and advanced options. During a stream, drag **⋯** or tap it to open the side panel for input, shortcuts, quality, performance stats and reconnect. Finger input offers a touchpad, an absolute mouse pointer and native multitouch when the host advertises support. In native touch mode, use the menu to open the keyboard. Per-host quality presets become active at the next connection.
 
-The preview still needs an already reachable route to Sunshine and a firewall rule allowing the client address. Automatic source-address admission, integrated Windows installation, privacy display, and full end-to-end tablet testing are future work.
+The preview still needs an already reachable route to Sunshine and a firewall rule allowing the client address. Automatic source-address admission and privacy display remain future work.
 
 ### Build the preview
 

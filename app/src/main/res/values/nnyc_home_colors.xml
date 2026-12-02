@@ -1,0 +1,10 @@
+<resources>
+    <color name="nnyc_home_background">#F1F6FA</color>
+    <color name="nnyc_home_surface">#FFFFFF</color>
+    <color name="nnyc_home_primary">#122736</color>
+    <color name="nnyc_home_secondary">#4A6272</color>
+    <color name="nnyc_home_border">#C7DCE9</color>
+    <color name="nnyc_home_action">#145D75</color>
+    <color name="nnyc_home_online">#117550</color>
+    <color name="nnyc_home_attention">#8F4C0A</color>
+</resources>

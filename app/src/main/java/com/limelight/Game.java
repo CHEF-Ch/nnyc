@@ -164,6 +164,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView performanceOverlayView;
     private View sessionTools;
     private PopupWindow sessionMenu;
+    private boolean sessionInForeground;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -1082,7 +1083,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        sessionInForeground = true;
+    }
+
+    @Override
     protected void onPause() {
+        sessionInForeground = false;
         if (isFinishing()) {
             // Stop any further input device notifications before we lose focus (and pointer capture)
             if (controllerHandler != null) {
@@ -1686,6 +1694,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_tab, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_switch, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ALT_LEFT, KeyboardPacket.MODIFIER_ALT);
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_desktop, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_copy, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_paste, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_undo, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
+        panel.findViewById(R.id.nnyc_panel_reconnect).setOnClickListener(v -> {
+            popup.dismiss();
+            restartCurrentStream();
+        });
         panel.findViewById(R.id.nnyc_panel_quality).setOnClickListener(v -> {
             popup.dismiss();
             HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), true);
@@ -2465,7 +2480,25 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void stageComplete(String stage) {
     }
 
+    private void restartCurrentStream() {
+        if (!connected) return;
+        Intent next = new Intent(getIntent());
+        next.putExtra(EXTRA_PRESERVE_RUNNING_APP, true);
+        displayedFailureDialog = true;
+        stopConnection(() -> {
+            if (sessionInForeground && !isFinishing() && !isDestroyed()) {
+                // Game is singleTask. Retire this instance before opening its replacement.
+                finish();
+                startActivity(next);
+            }
+        });
+    }
+
     private void stopConnection() {
+        stopConnection(null);
+    }
+
+    private void stopConnection(Runnable afterDisconnect) {
         if (connecting || connected) {
             releaseFingerInput();
             connecting = connected = false;
@@ -2490,6 +2523,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             new Thread() {
                 public void run() {
                     conn.stop();
+                    if (afterDisconnect != null) runOnUiThread(afterDisconnect);
                 }
             }.start();
         }

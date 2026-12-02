@@ -38,4 +38,23 @@
     <string name="nnyc_panel_video">Display</string>
     <string name="nnyc_close_glyph" translatable="false">×</string>
     <string name="nnyc_tab" translatable="false">Tab</string>
+    <string name="nnyc_my_devices">My devices</string>
+    <string name="nnyc_add_device">Add device</string>
+    <string name="nnyc_settings_title">Settings</string>
+    <string name="nnyc_help_action">Help</string>
+    <string name="nnyc_empty_devices">No devices yet. Scan a host code to add one.</string>
+    <string name="nnyc_manage_device">Manage</string>
+    <string name="nnyc_status_connected">Online · Paired</string>
+    <string name="nnyc_status_needs_pairing">Online · Pairing required</string>
+    <string name="nnyc_pair_device">Pair</string>
+    <string name="nnyc_wordmark" translatable="false">nnyc</string>
+    <string name="nnyc_settings_back">Back</string>
+    <string name="nnyc_settings_group">Settings category</string>
+    <string name="nnyc_settings_av">Video and audio</string>
+    <string name="nnyc_settings_input">Input and controllers</string>
+    <string name="nnyc_settings_experience">App and host preferences</string>
+    <string name="nnyc_shortcut_copy" translatable="false">Ctrl+C</string>
+    <string name="nnyc_shortcut_paste" translatable="false">Ctrl+V</string>
+    <string name="nnyc_shortcut_undo" translatable="false">Ctrl+Z</string>
+    <string name="nnyc_reconnect">Reconnect</string>
 </resources>

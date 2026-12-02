@@ -26,6 +26,9 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -38,6 +41,8 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 public class StreamSettings extends Activity {
+    private static final String GROUP = "settings-group";
+    private int activeGroup;
     private PreferenceConfiguration previousPrefs;
     private int previousDisplayPixelCount;
 
@@ -49,9 +54,11 @@ public class StreamSettings extends Activity {
             Display.Mode mode = getWindowManager().getDefaultDisplay().getMode();
             previousDisplayPixelCount = mode.getPhysicalWidth() * mode.getPhysicalHeight();
         }
-        getFragmentManager().beginTransaction().replace(
-                R.id.stream_settings, new SettingsFragment()
-        ).commitAllowingStateLoss();
+        SettingsFragment fragment = new SettingsFragment();
+        Bundle args = new Bundle();
+        args.putInt(GROUP, activeGroup);
+        fragment.setArguments(args);
+        getFragmentManager().beginTransaction().replace(R.id.stream_settings, fragment).commitAllowingStateLoss();
     }
 
     @Override
@@ -63,8 +70,37 @@ public class StreamSettings extends Activity {
         UiHelper.setLocale(this);
 
         setContentView(R.layout.activity_stream_settings);
-
         UiHelper.notifyNewRootView(this);
+
+        activeGroup = savedInstanceState == null ? 0 : savedInstanceState.getInt(GROUP);
+        findViewById(R.id.nnyc_settings_back).setOnClickListener(v -> onBackPressed());
+        Spinner categories = findViewById(R.id.nnyc_settings_groups);
+        String[] labels = {
+                getString(R.string.nnyc_settings_av), getString(R.string.nnyc_settings_input),
+                getString(R.string.nnyc_settings_experience), getString(R.string.category_advanced_settings)
+        };
+        ArrayAdapter<String> nav = new ArrayAdapter<>(this, R.layout.nnyc_settings_group, labels);
+        nav.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        categories.setAdapter(nav);
+        categories.setSelection(activeGroup);
+        categories.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position != activeGroup) {
+                    activeGroup = position;
+                    reloadSettings();
+                }
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) { }
+        });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putInt(GROUP, activeGroup);
+        super.onSaveInstanceState(state);
     }
 
     @Override
@@ -667,6 +703,25 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+
+            showGroup(getArguments() == null ? 0 : getArguments().getInt(GROUP));
+        }
+
+        private void showGroup(int group) {
+            PreferenceScreen screen = getPreferenceScreen();
+            for (int i = screen.getPreferenceCount() - 1; i >= 0; i--) {
+                Preference category = screen.getPreference(i);
+                String key = category.getKey();
+                int categoryGroup = switch (key == null ? "" : key) {
+                    case "category_basic_settings", "category_audio_settings" -> 0;
+                    case "category_gamepad_settings", "category_input_settings", "category_onscreen_controls" -> 1;
+                    case "category_host_settings", "category_ui_settings" -> 2;
+                    default -> 3;
+                };
+                if (group != categoryGroup) {
+                    screen.removePreference(category);
+                }
+            }
         }
     }
 }

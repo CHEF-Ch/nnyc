@@ -140,6 +140,39 @@
                 android:text="@string/nnyc_show_desktop" />
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:baselineAligned="false">
+
+            <Button
+                android:id="@+id/nnyc_panel_copy"
+                style="@style/NnycPanelAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/nnyc_shortcut_copy" />
+
+            <Button
+                android:id="@+id/nnyc_panel_paste"
+                style="@style/NnycPanelAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:text="@string/nnyc_shortcut_paste" />
+
+            <Button
+                android:id="@+id/nnyc_panel_undo"
+                style="@style/NnycPanelAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:text="@string/nnyc_shortcut_undo" />
+        </LinearLayout>
+
         <TextView
             style="@style/NnycPanelSection"
             android:layout_width="match_parent"
@@ -171,13 +204,29 @@
                 android:text="@string/nnyc_quality" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/nnyc_panel_disconnect"
-            style="@style/NnycPanelAction"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="@string/nnyc_disconnect"
-            android:textColor="#FFB5AF" />
+            android:baselineAligned="false">
+
+            <Button
+                android:id="@+id/nnyc_panel_reconnect"
+                style="@style/NnycPanelAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/nnyc_reconnect" />
+
+            <Button
+                android:id="@+id/nnyc_panel_disconnect"
+                style="@style/NnycPanelAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:text="@string/nnyc_disconnect"
+                android:textColor="#FFB5AF" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -20,11 +20,13 @@ import java.util.function.Consumer;
 public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     private final Consumer<PcView.ComputerObject> openDesktop;
+    private final Consumer<PcView.ComputerObject> pair;
 
     public PcGridAdapter(Context context, PreferenceConfiguration prefs,
-                         Consumer<PcView.ComputerObject> openDesktop) {
+                         Consumer<PcView.ComputerObject> openDesktop, Consumer<PcView.ComputerObject> pair) {
         super(context, getLayoutIdForPreferences(prefs));
         this.openDesktop = openDesktop;
+        this.pair = pair;
     }
 
     private static int getLayoutIdForPreferences(PreferenceConfiguration prefs) {
@@ -56,23 +58,27 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     @Override
     public void populateView(View parentView, ImageView imgView, ProgressBar prgView, TextView txtView, ImageView overlayView, PcView.ComputerObject obj) {
+        var details = obj.details;
+        boolean online = details.state == ComputerDetails.State.ONLINE;
+        boolean paired = details.pairState == PairingManager.PairState.PAIRED;
         TextView statusView = parentView.findViewById(R.id.nnyc_pc_status);
-        switch (obj.details.state) {
-            case ONLINE:
-                statusView.setText(R.string.pcview_menu_header_online);
-                break;
-            case OFFLINE:
-                statusView.setText(R.string.pcview_menu_header_offline);
-                break;
-            default:
-                statusView.setText(R.string.pcview_menu_header_unknown);
-                break;
-        }
-        Button desktopButton = parentView.findViewById(R.id.nnyc_open_desktop);
-        boolean canOpen = obj.details.state == ComputerDetails.State.ONLINE &&
-                obj.details.pairState == PairingManager.PairState.PAIRED;
-        desktopButton.setVisibility(canOpen ? View.VISIBLE : View.GONE);
-        desktopButton.setOnClickListener(canOpen ? view -> openDesktop.accept(obj) : null);
+        int status = online ? (paired ? R.string.nnyc_status_connected : R.string.nnyc_status_needs_pairing)
+                : (details.state == ComputerDetails.State.OFFLINE ? R.string.pcview_menu_header_offline
+                : R.string.pcview_menu_header_unknown);
+        statusView.setText(status);
+        int color = online ? (paired ? R.color.nnyc_home_online : R.color.nnyc_home_attention) : R.color.nnyc_home_secondary;
+        statusView.setTextColor(androidx.core.content.ContextCompat.getColor(context, color));
+
+        TextView address = parentView.findViewById(R.id.nnyc_pc_address);
+        boolean showsAddress = online && details.activeAddress != null;
+        address.setVisibility(showsAddress ? View.VISIBLE : View.GONE);
+        address.setText(showsAddress ? details.activeAddress.address : "");
+
+        Button primary = parentView.findViewById(R.id.nnyc_open_desktop);
+        primary.setVisibility(online ? View.VISIBLE : View.GONE);
+        primary.setText(paired ? R.string.nnyc_open_desktop : R.string.nnyc_pair_device);
+        primary.setOnClickListener(!online ? null : v -> (paired ? openDesktop : pair).accept(obj));
+        parentView.findViewById(R.id.nnyc_pc_manage).setOnClickListener(v -> parentView.showContextMenu());
 
         imgView.setImageResource(R.drawable.ic_computer);
         if (obj.details.state == ComputerDetails.State.ONLINE) {
