@@ -2,7 +2,7 @@
 
 nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine as its streaming host and retains the upstream GPL-3.0 license.
 
-## 0.1.1 preview
+## 0.1.2 preview
 
 The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. It uses the existing Sunshine service and needs the .NET 8 Desktop Runtime on Windows x64.
 

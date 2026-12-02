@@ -44,6 +44,7 @@ internal static class HostCode
 
 internal sealed class HostWindow : Form
 {
+    private readonly Icon? windowIcon;
     private readonly ComboBox addresses = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly PictureBox picture = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
     private readonly TextBox code = new() { Dock = DockStyle.Fill, ReadOnly = true };
@@ -55,6 +56,8 @@ internal sealed class HostWindow : Form
     internal HostWindow()
     {
         Text = "nnyc 主机";
+        windowIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon = windowIcon;
         ClientSize = new Size(494, 536);
         MinimumSize = new Size(420, 460);
         StartPosition = FormStartPosition.CenterScreen;
@@ -141,6 +144,10 @@ internal sealed class HostWindow : Form
             picture.Image?.Dispose();
         }
         base.Dispose(disposing);
+        if (disposing)
+        {
+            windowIcon?.Dispose();
+        }
     }
 
 }
