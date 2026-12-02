@@ -11,7 +11,10 @@ internal sealed class LoginWindow : Form
     };
     private readonly Button proceed = new() { Text = "继续", AutoSize = true, MinimumSize = new Size(96, 38) };
 
+    private readonly CheckBox remember = new() { Text = "在此电脑记住登录", AutoSize = true };
+
     public string Username => user.Text.Trim();
+    public bool RememberLogin => remember.Checked;
 
     public LoginWindow()
     {
@@ -19,8 +22,8 @@ internal sealed class LoginWindow : Form
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(510, 382);
-        MinimumSize = new Size(465, 415);
+        ClientSize = new Size(510, 432);
+        MinimumSize = new Size(465, 450);
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         MaximizeBox = false;
@@ -28,7 +31,7 @@ internal sealed class LoginWindow : Form
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Padding = new Padding(26, 20, 26, 18)
+            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(26, 20, 26, 18)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -36,6 +39,7 @@ internal sealed class LoginWindow : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var title = new Label { Text = "连接 Sunshine", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true };
@@ -75,7 +79,8 @@ internal sealed class LoginWindow : Form
         layout.Controls.Add(user, 1, 2);
         layout.Controls.Add(passwordLabel, 0, 3);
         layout.Controls.Add(password, 1, 3);
-        layout.Controls.Add(actions, 0, 4);
+        layout.Controls.Add(remember, 1, 4);
+        layout.Controls.Add(actions, 0, 5);
         layout.SetColumnSpan(actions, 2);
         Controls.Add(layout);
 

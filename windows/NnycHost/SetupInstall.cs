@@ -1,0 +1,243 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace NnycHost;
+
+internal static class SetupInstall
+{
+    internal const string Payload = "Nnyc.Sunshine.Windows.x64.msi";
+    internal const string PayloadSha256 = "1D7FED8BEECD5889DC7FF14CF9F42D6D38F37C3066C13C6C2A5F4E91847E0CCF";
+    private static string PendingSetup => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nnyc", "sunshine-setup-pending");
+
+    internal static bool BundlePresent => typeof(SetupInstall).Assembly.GetManifestResourceInfo(Payload) != null;
+    internal static bool VerifyBundle()
+    {
+        using var payload = typeof(SetupInstall).Assembly.GetManifestResourceStream(Payload);
+        return payload != null && string.Equals(Convert.ToHexString(SHA256.HashData(payload)), PayloadSha256, StringComparison.Ordinal);
+    }
+
+    internal static bool ServicePresent
+    {
+        get
+        {
+            using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SunshineService");
+            return service?.GetValue("ImagePath") is string;
+        }
+    }
+
+    internal static async Task<int> RunMsiAsync(bool allowPrivateLan)
+    {
+        // Only a setup that created a pending marker may prepare a certificate for an existing service.
+        bool present = ServicePresent;
+        if (present && !NeedsCertificateExport()) return 0;
+        if (!present && Process.GetProcessesByName("sunshine") is { Length: > 0 })
+            throw new InvalidOperationException("检测到独立运行的 Sunshine，请先处理现有安装。");
+
+        using var user = WindowsIdentity.GetCurrent();
+        if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new UnauthorizedAccessException("安装 Sunshine 服务需要 Windows 管理员权限。");
+        if (present)
+        {
+            await ExportPublicCertificateAsync();
+            return 0;
+        }
+
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        foreach (var principal in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid })
+        {
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(principal, null),
+                FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None, AccessControlType.Allow));
+        }
+        var scratch = new DirectoryInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "nnyc-install-" + Guid.NewGuid().ToString("N")));
+        scratch.Create(security);
+        string msi = Path.Combine(scratch.FullName, "Sunshine.msi");
+        try
+        {
+            using (var contents = typeof(SetupInstall).Assembly.GetManifestResourceStream(Payload)
+                ?? throw new FileNotFoundException("安装包中缺少 Sunshine。"))
+            using (var output = new FileStream(msi, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                contents.CopyTo(output);
+
+            using (var input = File.OpenRead(msi))
+            {
+                if (!string.Equals(Convert.ToHexString(SHA256.HashData(input)), PayloadSha256, StringComparison.Ordinal))
+                    throw new CryptographicException("Sunshine 安装包校验失败。");
+            }
+
+            var run = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true
+            };
+            foreach (string arg in new[] { "/i", msi, "/qn", "/norestart", "REMOVE=CM_C_firewall" })
+                run.ArgumentList.Add(arg);
+            using var installer = Process.Start(run) ?? throw new IOException("无法启动 Windows Installer。");
+            await installer.WaitForExitAsync();
+            if (installer.ExitCode is not (0 or 3010)) return installer.ExitCode;
+            if (!ServicePresent) throw new IOException("安装结束后未找到 Sunshine 服务。");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(PendingSetup)!);
+            File.WriteAllText(PendingSetup, "pending");
+            if (installer.ExitCode == 0)
+                await ExportPublicCertificateAsync();
+
+            if (allowPrivateLan)
+                AddPrivateLanRules();
+            return installer.ExitCode;
+        }
+        finally
+        {
+            File.Delete(msi);
+            scratch.Delete();
+        }
+    }
+
+    private static async Task ExportPublicCertificateAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            try
+            {
+                using var cert = SunshinePairingApi.ReadCertificate(false);
+                File.WriteAllText(SunshinePairingApi.UserCertificatePath, cert.ExportCertificatePem());
+                return;
+            }
+            catch (IOException) when (!timeout.IsCancellationRequested)
+            {
+                await Task.Delay(500, timeout.Token);
+            }
+        }
+    }
+
+    private static void AddPrivateLanRules()
+    {
+        string application = SunshinePairingApi.GetServiceApplicationPath();
+        var policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!;
+        var ruleType = Type.GetTypeFromProgID("HNetCfg.FWRule", throwOnError: true)!;
+        dynamic policy = Activator.CreateInstance(policyType)!;
+        foreach (var spec in new[] { (Name: "TCP", Protocol: 6, Ports: "47984,47989,48010"),
+                                      (Name: "UDP", Protocol: 17, Ports: "47998,47999,48000") })
+        {
+            string name = "nnyc Sunshine Private LAN " + spec.Name;
+            try { policy.Rules.Item(name); continue; }
+            catch (System.Runtime.InteropServices.COMException e) when ((uint)e.ErrorCode == 0x80070002) { }
+            dynamic rule = Activator.CreateInstance(ruleType)!;
+            rule.Name = name;
+            rule.Description = "nnyc installer: Sunshine streaming on private local subnets.";
+            rule.ApplicationName = application;
+            rule.Protocol = spec.Protocol;
+            rule.LocalPorts = spec.Ports;
+            rule.RemoteAddresses = "LocalSubnet";
+            rule.Direction = 1; // inbound
+            rule.Action = 1; // allow
+            rule.Profiles = 2; // private
+            rule.Enabled = true;
+            policy.Rules.Add(rule);
+        }
+    }
+
+    internal static async Task<bool> FinishFirstLoginAsync()
+    {
+        if (!File.Exists(PendingSetup)) return false;
+
+        string fingerprint = SunshinePairingApi.GetFingerprint();
+        var store = new SunshineLoginStore();
+        var existing = store.Read(fingerprint);
+        if (existing != null)
+        {
+            using var previous = new SunshinePairingApi(existing, fingerprint);
+            try
+            {
+                await previous.ReadPendingAsync(CancellationToken.None);
+                File.Delete(PendingSetup);
+                return true;
+            }
+            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized ||
+                e.StatusCode is not null && (int)e.StatusCode >= 300 && (int)e.StatusCode < 400) { }
+        }
+
+        using var client = SunshinePairingApi.CreateLocalClient(fingerprint);
+        using var status = await client.GetAsync("api/pin");
+        if ((int)status.StatusCode < 300 || (int)status.StatusCode >= 400 ||
+            status.Headers.Location?.OriginalString != "/welcome")
+            throw new InvalidOperationException("Sunshine 已设置账号，安装向导保留现有登录。");
+
+        var credentials = existing ?? new NetworkCredential("nnyc", Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
+        // Save before the request so the same account can recover from a lost response.
+        store.Save(fingerprint, credentials);
+        using var response = await client.PostAsJsonAsync("api/password", new
+        {
+            currentUsername = "", currentPassword = "", newUsername = credentials.UserName,
+            newPassword = credentials.Password, confirmNewPassword = credentials.Password
+        });
+        response.EnsureSuccessStatusCode();
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (!result.RootElement.TryGetProperty("status", out var saved) || saved.ValueKind != JsonValueKind.True)
+            throw new IOException("Sunshine 未能完成首次账号初始化。");
+
+        using var verified = new SunshinePairingApi(credentials, fingerprint);
+        await verified.ReadPendingAsync(CancellationToken.None);
+        File.Delete(PendingSetup);
+        return true;
+    }
+
+    private static bool NeedsCertificateExport() =>
+        File.Exists(PendingSetup) && !File.Exists(SunshinePairingApi.UserCertificatePath);
+
+    internal static async Task<int> EnsureServiceAsync(bool allowPrivateLan)
+    {
+        if (ServicePresent && !NeedsCertificateExport()) return 0;
+        using var user = WindowsIdentity.GetCurrent();
+        var run = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException("无法找到安装程序。"))
+        {
+            UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
+        };
+        run.ArgumentList.Add("--setup-service");
+        run.ArgumentList.Add(user.User?.Value ?? throw new IOException("无法识别 Windows 用户。"));
+        run.ArgumentList.Add(allowPrivateLan ? "private-lan" : "no-firewall");
+        using var installer = Process.Start(run) ?? throw new IOException("无法启动 Sunshine 安装。");
+        await installer.WaitForExitAsync();
+        return installer.ExitCode;
+    }
+
+    internal static string InstallHelper(string folder)
+    {
+        string root = Path.GetFullPath(folder);
+        if (new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
+            throw new IOException("请选择本机固定磁盘上的安装目录。");
+
+        Directory.CreateDirectory(root);
+        string source = Environment.ProcessPath ?? throw new IOException("无法找到安装程序。");
+        string destination = Path.Combine(root, "nnyc-host.exe");
+        if (!string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
+        {
+            string staged = Path.Combine(root, "nnyc-host-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.Copy(source, staged);
+                File.Move(staged, destination, true);
+            }
+            finally { File.Delete(staged); }
+        }
+
+        string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)!)!;
+        dynamic shortcut = shell.CreateShortcut(Path.Combine(menu, "nnyc 主机.lnk"));
+        shortcut.TargetPath = destination;
+        shortcut.WorkingDirectory = root;
+        shortcut.Save();
+        return destination;
+    }
+}

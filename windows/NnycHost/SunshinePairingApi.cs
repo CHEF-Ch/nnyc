@@ -20,13 +20,18 @@ internal sealed class SunshinePairingApi : IDisposable
     private readonly HttpClient client;
     public string Fingerprint { get; }
 
-    public SunshinePairingApi(string username, string password)
+    public SunshinePairingApi(NetworkCredential login, string fingerprint)
     {
-        using var certificate = ReadCertificate();
-        var expected = certificate.GetCertHash(HashAlgorithmName.SHA256);
-        Fingerprint = Convert.ToHexString(expected).ToLowerInvariant();
+        Fingerprint = fingerprint;
+        client = CreateLocalClient(fingerprint);
+        var authorization = Convert.ToBase64String(Encoding.UTF8.GetBytes(login.UserName + ":" + login.Password));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", authorization);
+    }
 
-        client = new HttpClient(new HttpClientHandler
+    internal static HttpClient CreateLocalClient(string fingerprint)
+    {
+        byte[] expected = Convert.FromHexString(fingerprint);
+        return new HttpClient(new HttpClientHandler
         {
             UseProxy = false,
             AllowAutoRedirect = false,
@@ -38,11 +43,15 @@ internal sealed class SunshinePairingApi : IDisposable
             BaseAddress = new Uri("https://localhost:47990/"),
             Timeout = TimeSpan.FromSeconds(20)
         };
-        var authorization = Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + password));
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", authorization);
     }
 
-    private static X509Certificate2 ReadCertificate()
+    internal static string GetFingerprint()
+    {
+        using var certificate = ReadCertificate(true);
+        return Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256)).ToLowerInvariant();
+    }
+
+    internal static string GetServiceApplicationPath()
     {
         using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\SunshineService");
         string? command = service?.GetValue("ImagePath") as string;
@@ -58,7 +67,12 @@ internal sealed class SunshinePairingApi : IDisposable
             folder = Directory.GetParent(folder)?.FullName;
         if (folder == null)
             throw new IOException("找不到 Sunshine 的配置目录。");
-        string certificatePath = Path.Combine(folder, "config", "credentials", "cacert.pem");
+        return Path.Combine(folder, "sunshine.exe");
+    }
+
+    internal static X509Certificate2 ReadCertificate(bool allowUserCopy)
+    {
+        string certificatePath = Path.Combine(Path.GetDirectoryName(GetServiceApplicationPath())!, "config", "credentials", "cacert.pem");
         try
         {
             return X509Certificate2.CreateFromPem(File.ReadAllText(certificatePath));
@@ -67,19 +81,20 @@ internal sealed class SunshinePairingApi : IDisposable
         {
             // Some service installations restrict the directory containing both the certificate and private key.
             // The public certificate can be provisioned independently for this Windows user.
-            string localCertificate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "nnyc", "sunshine-public-cert.pem");
-            if (!File.Exists(localCertificate))
+            if (!allowUserCopy || !File.Exists(UserCertificatePath))
                 throw new IOException("无法读取 Sunshine 公开证书。请先配置公开证书副本，或使用手动配对。", e);
-            return X509Certificate2.CreateFromPem(File.ReadAllText(localCertificate));
+            return X509Certificate2.CreateFromPem(File.ReadAllText(UserCertificatePath));
         }
     }
+
+    internal static string UserCertificatePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nnyc", "sunshine-public-cert.pem");
 
     public async Task<PendingPairing[]> ReadPendingAsync(CancellationToken cancellationToken)
     {
         using var response = await client.GetAsync(Endpoint, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new UnauthorizedAccessException("Sunshine 用户名或密码错误。");
+            throw new HttpRequestException("Sunshine 用户名或密码错误。", null, HttpStatusCode.Unauthorized);
         response.EnsureSuccessStatusCode();
         var pending = await response.Content.ReadFromJsonAsync<PendingResponse>(cancellationToken: cancellationToken);
         return pending?.Pairings ?? throw new IOException("此 Sunshine 版本未返回待配对列表。");

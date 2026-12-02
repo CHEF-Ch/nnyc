@@ -6,9 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.1.6-preview</Version>
+    <Version>0.2.0-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup Condition="'$(SunshineInstaller)' != ''">
+    <EmbeddedResource Include="$(SunshineInstaller)" LogicalName="Nnyc.Sunshine.Windows.x64.msi" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>

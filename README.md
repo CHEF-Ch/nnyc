@@ -2,7 +2,19 @@
 
 nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine as its streaming host and retains the upstream GPL-3.0 license.
 
-## 0.1.5 preview
+## Windows integrated setup
+
+Run `nnyc-setup-win-x64.exe` to install the companion. On a fresh Windows x64 host the setup contains the signed [Sunshine 2026.914.233613 installer and source release](https://github.com/LizardByte/Sunshine/releases/tag/v2026.914.233613) and the self-contained .NET desktop runtime. Sunshine uses its default protected installation directory. The companion can use a user-selected folder. Setup requests administrator consent to install the Sunshine service. On an existing host it keeps the installed Sunshine version, account and firewall settings.
+
+On a new installation, the setup generates a local admin login and puts it in the current user's Windows Credential Manager. Existing Sunshine accounts can opt into the same store from the assistant login window. Use **清除已保存登录** to remove only the local stored login. The optional first-install firewall rules allow Sunshine streaming from the local subnet on Windows Private networks. Windows Public profiles and routed campus networks use their existing narrow rules.
+
+To build the integrated setup with an official Windows x64 MSI of the pinned version, run:
+
+```powershell
+.\windows\Build-Installer.ps1 -SunshineMsi <path-to-msi> -OutputDirectory <release-directory>
+```
+
+## Windows and Android pairing
 
 The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. It uses the existing Sunshine service and needs the .NET 8 Desktop Runtime on Windows x64.
 

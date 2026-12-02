@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../windows/NnycHost/HostAddresses.cs" Link="HostAddresses.cs" />
+    <Compile Include="../../windows/NnycHost/SunshineLoginStore.cs" Link="SunshineLoginStore.cs" />
   </ItemGroup>
 </Project>

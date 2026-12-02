@@ -17,13 +17,30 @@ internal static class Program
             return 0;
         }
 
-        if (args.Length != 0)
+        if (args is ["--setup-service", var sid, var network])
         {
-            return 2;
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            if (!SetupInstall.BundlePresent || identity.User?.Value != sid ||
+                network is not ("private-lan" or "no-firewall"))
+                return 5;
+            try { return SetupInstall.RunMsiAsync(network == "private-lan").GetAwaiter().GetResult(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException
+                or System.Runtime.InteropServices.COMException or OperationCanceledException)
+            {
+                return 1603;
+            }
         }
 
+        if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() ? 0 : 3;
+        if (args is ["--check-existing-service"]) return SetupInstall.ServicePresent ? 0 : 3;
+
+        bool isSetup = SetupInstall.BundlePresent && (args is ["--install"] || (args.Length == 0 &&
+            !string.Equals(Path.GetFileName(Environment.ProcessPath), "nnyc-host.exe", StringComparison.OrdinalIgnoreCase)));
+        if (args.Length != 0 && !isSetup) return 2;
+
         ApplicationConfiguration.Initialize();
-        using var window = new HostWindow();
+        using Form window = isSetup ? new SetupWindow() : new HostWindow();
         Application.Run(window);
         return 0;
     }
@@ -60,6 +77,7 @@ internal sealed class HostWindow : Form
 
     private AddressOption? manualSelection;
     private SunshinePairingApi? pairingApi;
+    private readonly SunshineLoginStore savedLogin = new();
 
     internal HostWindow()
     {
@@ -108,7 +126,8 @@ internal sealed class HostWindow : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         var manualPairing = new Button { Text = "打开 Sunshine 手动配对", AutoSize = true };
-        actions.Controls.AddRange([copy, manualPairing]);
+        var forget = new Button { Text = "清除已保存登录", AutoSize = true };
+        actions.Controls.AddRange([copy, manualPairing, forget]);
         layout.Controls.Add(heading, 0, 0);
         layout.Controls.Add(hostStatus, 0, 1);
         layout.Controls.Add(addresses, 0, 2);
@@ -134,17 +153,32 @@ internal sealed class HostWindow : Form
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => Clipboard.SetText(code.Text);
         manualPairing.Click += (_, _) => Process.Start(new ProcessStartInfo("https://localhost:47990/pin") { UseShellExecute = true });
+        forget.Click += (_, _) =>
+        {
+            try
+            {
+                pairingApi?.Dispose();
+                pairingApi = null;
+                string message = savedLogin.Forget() ? "已清除。下次扫码时会重新登录。" : "没有已保存的登录。";
+                MessageBox.Show(this, message, "Sunshine 登录");
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(this, "无法清除登录，请在 Windows 凭据管理器中删除 nnyc 的条目。", "Sunshine 登录");
+            }
+        };
         pairing.Click += async (_, _) =>
         {
             if (addresses.SelectedItem is not AddressOption selected) return;
             pairing.Enabled = false;
+            forget.Enabled = false;
             try
             {
                 await OpenPairingAsync(selected.Address);
             }
             finally
             {
-                if (!IsDisposed) pairing.Enabled = true;
+                if (!IsDisposed) pairing.Enabled = forget.Enabled = true;
             }
         };
         Shown += async (_, _) => await RefreshAddressesAsync();
@@ -152,34 +186,77 @@ internal sealed class HostWindow : Form
 
     private async Task OpenPairingAsync(IPAddress address)
     {
-        if (pairingApi == null)
+        try
         {
-            using var login = new LoginWindow();
-            if (login.ShowDialog(this) != DialogResult.OK) return;
-
-            SunshinePairingApi? candidate = null;
-            try
+            string fingerprint = SunshinePairingApi.GetFingerprint();
+            if (pairingApi?.Fingerprint != fingerprint)
             {
-                candidate = new SunshinePairingApi(login.Username, login.TakePassword());
-                await candidate.ReadPendingAsync(CancellationToken.None);
+                pairingApi?.Dispose();
+                pairingApi = null;
+            }
+
+            if (pairingApi == null)
+            {
+                NetworkCredential? remembered = null;
+                try { remembered = savedLogin.Read(fingerprint); }
+                catch (System.ComponentModel.Win32Exception) { }
+
+                if (remembered != null)
+                {
+                    try { pairingApi = await ConnectAsync(remembered, fingerprint); }
+                    catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+                    {
+                        if (!IsDisposed)
+                            MessageBox.Show(this, "已保存的 Sunshine 登录已失效，请重新登录。", "Sunshine 登录");
+                    }
+                }
+
                 if (IsDisposed) return;
-                pairingApi = candidate;
-                candidate = null;
-            }
-            catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
-                or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
-            {
-                if (!IsDisposed) MessageBox.Show(this, e.Message, "无法扫码配对");
-                return;
-            }
-            finally
-            {
-                candidate?.Dispose();
-            }
-        }
+                if (pairingApi == null)
+                {
+                    using var login = new LoginWindow();
+                    if (login.ShowDialog(this) != DialogResult.OK) return;
 
-        using var window = new PairingWindow(address, pairingApi);
-        window.ShowDialog(this);
+                    var entered = new NetworkCredential(login.Username, login.TakePassword());
+                    pairingApi = await ConnectAsync(entered, fingerprint);
+                    if (IsDisposed || pairingApi == null) return;
+                    if (login.RememberLogin)
+                    {
+                        try { savedLogin.Save(fingerprint, entered); }
+                        catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException)
+                        {
+                            MessageBox.Show(this, "本次登录成功，Windows 未能保存此次凭据。", "Sunshine 登录");
+                        }
+                    }
+                }
+            }
+
+            if (IsDisposed || pairingApi == null) return;
+            using var window = new PairingWindow(address, pairingApi);
+            window.ShowDialog(this);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (!IsDisposed) MessageBox.Show(this, e.Message, "无法扫码配对");
+        }
+    }
+
+    private async Task<SunshinePairingApi?> ConnectAsync(NetworkCredential login, string fingerprint)
+    {
+        SunshinePairingApi? candidate = new(login, fingerprint);
+        try
+        {
+            await candidate.ReadPendingAsync(CancellationToken.None);
+            if (IsDisposed) return null;
+            var connected = candidate;
+            candidate = null;
+            return connected;
+        }
+        finally
+        {
+            candidate?.Dispose();
+        }
     }
 
     private async Task RefreshAddressesAsync()

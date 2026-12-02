@@ -32,3 +32,22 @@ foreach (string invalid in new[] { "0.0.0.0", "127.0.0.1", "169.254.2.3", "224.0
     Check(!HostAddresses.IsUsable(IPAddress.Parse(invalid), DuplicateAddressDetectionState.Preferred), $"exclude {invalid}");
 Check(!HostAddresses.IsUsable(lan.Address, DuplicateAddressDetectionState.Tentative), "exclude tentative address");
 Check(HostAddresses.IsUsable(ipv6.Address, DuplicateAddressDetectionState.Preferred), "offer usable IPv6");
+
+string temporaryTarget = "nnyc/tests/" + Guid.NewGuid().ToString("N");
+string fingerprint = new string('a', 64);
+var loginStore = new SunshineLoginStore(temporaryTarget);
+try
+{
+    Check(loginStore.Read(fingerprint) == null, "no inferred login for a new user target");
+    loginStore.Save(fingerprint, new NetworkCredential("nnyc-test", "fixture-凭据-001"));
+    var saved = new SunshineLoginStore(temporaryTarget).Read(fingerprint);
+    Check(saved?.UserName == "nnyc-test" && saved.Password == "fixture-凭据-001",
+        "credential manager preserves credentials across store instances");
+    Check(loginStore.Read(new string('b', 64)) == null, "a different Sunshine certificate cannot reuse the stored login");
+    Check(loginStore.Forget() && loginStore.Read(fingerprint) == null && !loginStore.Forget(),
+        "forget login deletes only the specified Windows credential");
+}
+finally
+{
+    loginStore.Forget();
+}

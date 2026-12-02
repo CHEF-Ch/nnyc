@@ -1,0 +1,29 @@
+param(
+    [Parameter(Mandatory=$true)] [string]$SunshineMsi,
+    [Parameter(Mandatory=$true)] [string]$OutputDirectory
+)
+$ErrorActionPreference = 'Stop'
+$msi = (Get-Item -LiteralPath $SunshineMsi).FullName
+$expected = '1D7FED8BEECD5889DC7FF14CF9F42D6D38F37C3066C13C6C2A5F4E91847E0CCF'
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $msi).Hash -ne $expected) {
+    throw 'Unexpected Sunshine MSI version or hash.'
+}
+if ((Get-AuthenticodeSignature -LiteralPath $msi).Status -ne 'Valid') {
+    throw 'The official Sunshine MSI signature could not be verified.'
+}
+$packageName = 'nnyc-setup-win-x64.exe'
+$output = [IO.Path]::GetFullPath($OutputDirectory)
+$null = New-Item -ItemType Directory -Path $output -Force
+$staging = Join-Path ([IO.Path]::GetTempPath()) ('nnyc-publish-' + [guid]::NewGuid().ToString('N'))
+$project = Join-Path $PSScriptRoot 'NnycHost/NnycHost.csproj'
+$publish = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+    '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true',
+    '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', "-p:SunshineInstaller=$msi", '-o', $staging)
+dotnet @publish
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$outputExe = Join-Path $output $packageName
+if (Test-Path -LiteralPath $outputExe) { throw 'The installer output already exists.' }
+Copy-Item -LiteralPath (Join-Path $staging 'nnyc-host.exe') -Destination $outputExe
+$check = Start-Process -FilePath $outputExe -ArgumentList '--verify-bundle' -Wait -PassThru -WindowStyle Hidden
+if ($check.ExitCode) { throw 'Bundled Sunshine verification failed.' }
+Get-FileHash -LiteralPath $outputExe -Algorithm SHA256
