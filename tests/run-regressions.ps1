@@ -16,13 +16,16 @@ try {
         'tests/touch/NativeTouchContactsTest.java'
         'tests/network/Ipv4SubnetTest.java'
         'tests/desktop/SessionLaunchActionTest.java'
+        "$src/preferences/HostCode.java"
+        "$src/preferences/AssistedPairingCode.java"
+        'tests/desktop/AssistedPairingCodeTest.java'
         'tests/emulated-touch/PointerReleaseTest.java'
     )
     $files += (Get-ChildItem -LiteralPath "$src/binding/input/touch", 'tests/emulated-touch/fixtures' -Filter '*.java').FullName
     & $javac -encoding UTF-8 -d $classes @files
     if ($LASTEXITCODE) { throw 'Java test compilation failed' }
     foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.preferences.Ipv4SubnetTest',
-            'com.limelight.nvstream.SessionLaunchActionTest', 'PointerReleaseTest')) {
+            'com.limelight.nvstream.SessionLaunchActionTest', 'PointerReleaseTest', 'AssistedPairingCodeTest')) {
         & $java -cp $classes $suite
         if ($LASTEXITCODE) { throw "$suite failed" }
     }

@@ -34,9 +34,14 @@ internal static class HostCode
     internal static string Format(IPAddress address) =>
         $"nnyc://{(address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString())}:47989/v1";
 
-    internal static byte[] Render(IPAddress address)
+    internal static string Pairing(IPAddress address, string pin, string request, string fingerprint, long expiry) =>
+        FormattableString.Invariant($"{Format(address)[..^2]}v2?pin={pin}&request={request}&cert={fingerprint}&expires={expiry}");
+
+    internal static byte[] Render(IPAddress address) => Render(Format(address));
+
+    internal static byte[] Render(string content)
     {
-        using var data = QRCodeGenerator.GenerateQrCode(Format(address), QRCodeGenerator.ECCLevel.M);
+        using var data = QRCodeGenerator.GenerateQrCode(content, QRCodeGenerator.ECCLevel.M);
         using var qr = new PngByteQRCode(data);
         return qr.GetGraphic(9);
     }
@@ -52,6 +57,7 @@ internal sealed class HostWindow : Form
     private readonly Button copy = new() { Text = "复制连接码", AutoSize = true, Enabled = false };
 
     private AddressOption? manualSelection;
+    private SunshinePairingApi? pairingApi;
 
     internal HostWindow()
     {
@@ -80,9 +86,10 @@ internal sealed class HostWindow : Form
         layout.Controls.Add(code, 0, 4);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        var pairing = new Button { Text = "打开 Sunshine 配对", AutoSize = true };
+        var pairing = new Button { Text = "扫码配对", AutoSize = true };
+        var manualPairing = new Button { Text = "手动配对", AutoSize = true };
         var refresh = new Button { Text = "刷新地址", AutoSize = true };
-        actions.Controls.AddRange([copy, pairing, refresh]);
+        actions.Controls.AddRange([copy, pairing, manualPairing, refresh]);
         layout.Controls.Add(actions, 0, 5);
         Controls.Add(layout);
 
@@ -92,8 +99,79 @@ internal sealed class HostWindow : Form
         addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => Clipboard.SetText(code.Text);
-        pairing.Click += (_, _) => Process.Start(new ProcessStartInfo("https://localhost:47990/") { UseShellExecute = true });
+        manualPairing.Click += (_, _) => Process.Start(new ProcessStartInfo("https://localhost:47990/pin") { UseShellExecute = true });
+        pairing.Click += async (_, _) =>
+        {
+            if (addresses.SelectedItem is not AddressOption selected) return;
+            pairing.Enabled = false;
+            try
+            {
+                await OpenPairingAsync(selected.Address);
+            }
+            finally
+            {
+                if (!IsDisposed) pairing.Enabled = true;
+            }
+        };
         Shown += async (_, _) => await RefreshAddressesAsync();
+    }
+
+    private async Task OpenPairingAsync(IPAddress address)
+    {
+        if (pairingApi == null)
+        {
+            using var login = new Form
+            {
+                Text = "Sunshine 登录",
+                ClientSize = new Size(350, 175),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MinimizeBox = false,
+                MaximizeBox = false
+            };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1 };
+            var user = new TextBox { Dock = DockStyle.Fill, AccessibleName = "用户名" };
+            var pass = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true, AccessibleName = "密码" };
+            var proceed = new Button { Text = "继续", DialogResult = DialogResult.OK, AutoSize = true };
+            layout.Controls.Add(new Label { Text = "请输入 Sunshine 管理用户名和密码。", AutoSize = true });
+            layout.Controls.Add(new Label { Text = "用户名", AutoSize = true });
+            layout.Controls.Add(user);
+            layout.Controls.Add(new Label { Text = "密码", AutoSize = true });
+            layout.Controls.Add(pass);
+            layout.Controls.Add(proceed);
+            login.Controls.Add(layout);
+            login.AcceptButton = proceed;
+            if (login.ShowDialog(this) != DialogResult.OK) return;
+            if (string.IsNullOrWhiteSpace(user.Text) || string.IsNullOrEmpty(pass.Text))
+            {
+                MessageBox.Show(this, "请输入完整的 Sunshine 管理凭据。", "无法扫码配对");
+                return;
+            }
+
+            SunshinePairingApi? candidate = null;
+            try
+            {
+                candidate = new SunshinePairingApi(user.Text, pass.Text);
+                pass.Clear();
+                await candidate.ReadPendingAsync(CancellationToken.None);
+                if (IsDisposed) return;
+                pairingApi = candidate;
+                candidate = null;
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
+                or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
+            {
+                if (!IsDisposed) MessageBox.Show(this, e.Message, "无法扫码配对");
+                return;
+            }
+            finally
+            {
+                candidate?.Dispose();
+            }
+        }
+
+        using var window = new PairingWindow(address, pairingApi);
+        window.ShowDialog(this);
     }
 
     private async Task RefreshAddressesAsync()
@@ -142,6 +220,7 @@ internal sealed class HostWindow : Form
         if (disposing)
         {
             picture.Image?.Dispose();
+            pairingApi?.Dispose();
         }
         base.Dispose(disposing);
         if (disposing)

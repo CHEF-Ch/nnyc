@@ -50,9 +50,15 @@ import android.widget.Toast;
 
 public class AddComputerManually extends Activity {
     private static final int REQUEST_CAMERA = 23;
+    public static final String EXTRA_PAIR_CODE = "nnyc-pair-code";
+    public static final String EXTRA_HOST_UUID = "nnyc-host-uuid";
+
     private TextView hostText;
+    private String scannedPairingCode;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
-    private final LinkedBlockingQueue<String> computersToAdd = new LinkedBlockingQueue<>();
+    private final LinkedBlockingQueue<AddRequest> computersToAdd = new LinkedBlockingQueue<>();
+
+    private record AddRequest(String address, String pairingCode) {}
     private Thread addThread;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         public void onServiceConnected(ComponentName className, final IBinder binder) {
@@ -120,7 +126,9 @@ public class AddComputerManually extends Activity {
         return null;
     }
 
-    private void doAddPc(String rawUserInput) throws InterruptedException {
+    private void doAddPc(AddRequest request) throws InterruptedException {
+        String rawUserInput = request.address();
+        String[] hostUuid = new String[1];
         boolean wrongSiteLocal = false;
         boolean invalidInput = false;
         boolean success;
@@ -145,6 +153,7 @@ public class AddComputerManually extends Activity {
 
                 details.manualAddress = new ComputerDetails.AddressTuple(host, port);
                 success = managerBinder.addComputerBlocking(details);
+                hostUuid[0] = details.uuid;
                 if (!success){
                     wrongSiteLocal = isWrongSubnetSiteLocalAddress(host);
                 }
@@ -201,6 +210,11 @@ public class AddComputerManually extends Activity {
 
                 if (!isFinishing()) {
                     // Close the activity
+                    if (request.pairingCode() != null && hostUuid[0] != null) {
+                        setResult(RESULT_OK, new Intent()
+                                .putExtra(EXTRA_PAIR_CODE, request.pairingCode())
+                                .putExtra(EXTRA_HOST_UUID, hostUuid[0]));
+                    }
                     AddComputerManually.this.finish();
                 }
                 }
@@ -215,8 +229,7 @@ public class AddComputerManually extends Activity {
             public void run() {
                 while (!isInterrupted()) {
                     try {
-                        String computer = computersToAdd.take();
-                        doAddPc(computer);
+                        doAddPc(computersToAdd.take());
                     } catch (InterruptedException e) {
                         return;
                     }
@@ -370,7 +383,10 @@ public class AddComputerManually extends Activity {
         if (result.getContents() == null) {
             return;
         }
-        String authority = HostCode.parse(result.getContents());
+        String rawCode = result.getContents();
+        AssistedPairingCode pairingCode = AssistedPairingCode.parse(rawCode);
+        scannedPairingCode = pairingCode == null ? null : rawCode;
+        String authority = pairingCode == null ? HostCode.parse(rawCode) : pairingCode.authority;
         if (authority == null) {
             Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
             return;
@@ -387,14 +403,25 @@ public class AddComputerManually extends Activity {
             return true;
         }
 
+        String pairingRaw = scannedPairingCode;
+        AssistedPairingCode pairing = AssistedPairingCode.parse(pairingRaw);
         if (hostAddress.regionMatches(true, 0, "nnyc:", 0, 5)) {
-            hostAddress = HostCode.parse(hostAddress);
+            pairingRaw = hostAddress;
+            pairing = AssistedPairingCode.parse(pairingRaw);
+            hostAddress = pairing == null ? HostCode.parse(hostAddress) : pairing.authority;
             if (hostAddress == null) {
                 Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
                 return true;
             }
         }
-        computersToAdd.add(hostAddress);
+        boolean usePairingCode = pairing != null && pairing.authority.equals(hostAddress);
+        if (usePairingCode && !pairing.isFresh(System.currentTimeMillis() / 1000)) {
+            scannedPairingCode = null;
+            hostText.setText(hostAddress);
+            Toast.makeText(this, R.string.nnyc_pair_code_expired, Toast.LENGTH_LONG).show();
+            return true;
+        }
+        computersToAdd.add(new AddRequest(hostAddress, usePairingCode ? pairingRaw : null));
         return false;
     }
 }

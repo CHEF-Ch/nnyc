@@ -705,8 +705,18 @@ public class NvHTTP {
     }
 
     String executePairingCommand(String additionalArguments, boolean enableReadTimeout) throws HostHttpResponseException, IOException {
-        return openHttpConnectionToString(enableReadTimeout ? httpClientLongConnectTimeout : httpClientLongConnectNoReadTimeout,
-                baseUrlHttp, "pair", "devicename=roth&updateState=1&" + additionalArguments);
+        return executePairingCommand(additionalArguments, enableReadTimeout, "roth");
+    }
+
+    String executePairingCommand(String additionalArguments, boolean enableReadTimeout, String deviceName)
+            throws HostHttpResponseException, IOException {
+        OkHttpClient pairingClient = enableReadTimeout ? httpClientLongConnectTimeout : httpClientLongConnectNoReadTimeout;
+        if (!enableReadTimeout && !"roth".equals(deviceName)) {
+            pairingClient = pairingClient.newBuilder().readTimeout(125, TimeUnit.SECONDS).build();
+        }
+        return openHttpConnectionToString(pairingClient,
+                baseUrlHttp, "pair", "devicename=" + android.net.Uri.encode(deviceName)
+                        + "&updateState=1&" + additionalArguments);
     }
 
     String executePairingChallenge() throws HostHttpResponseException, IOException {

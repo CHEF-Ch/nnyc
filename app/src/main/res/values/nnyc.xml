@@ -29,4 +29,6 @@
     <string name="nnyc_camera_permission">To scan a host code, allow camera access in app settings. You can also enter the address manually.</string>
     <string name="nnyc_application_settings">App settings</string>
     <string name="nnyc_camera_unavailable">The scanner could not open. Enter the host address manually.</string>
+    <string name="nnyc_pair_code_expired">This pairing code has expired. Get a new code from the PC, or add by address.</string>
+    <string name="nnyc_pair_waiting_for_host">Choose Allow on the computer in nnyc to authorize this device.</string>
 </resources>

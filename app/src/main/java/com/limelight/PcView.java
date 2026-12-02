@@ -17,6 +17,7 @@ import com.limelight.nvstream.http.PairingManager;
 import com.limelight.nvstream.http.PairingManager.PairState;
 import com.limelight.nvstream.wol.WakeOnLanSender;
 import com.limelight.preferences.AddComputerManually;
+import com.limelight.preferences.AssistedPairingCode;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -64,7 +65,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private RelativeLayout noPcFoundLayout;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
+    private static final int ADD_HOST_REQUEST = 42;
     private boolean desktopLaunchPending;
+    private boolean pairingInProgress;
+    private String openDesktopAfterPairing;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
     private final ServiceConnection serviceConnection = new ServiceConnection() {
@@ -155,7 +159,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onClick(View v) {
                 Intent i = new Intent(PcView.this, AddComputerManually.class);
-                startActivity(i);
+                startActivityForResult(i, ADD_HOST_REQUEST);
             }
         });
         helpButton.setOnClickListener(new OnClickListener() {
@@ -263,6 +267,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             @Override
                             public void run() {
                                 updateComputer(details);
+                                if (!pairingInProgress && inForeground && details.uuid.equals(openDesktopAfterPairing)
+                                        && details.state == ComputerDetails.State.ONLINE && details.pairState == PairState.PAIRED) {
+                                    openDesktopAfterPairing = null;
+                                    doDesktop(details);
+                                }
                             }
                         });
 
@@ -401,7 +410,33 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         startComputerUpdates();
     }
 
-    private void doPair(final ComputerDetails computer) {
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != ADD_HOST_REQUEST || resultCode != RESULT_OK || data == null || managerBinder == null) {
+            return;
+        }
+        AssistedPairingCode code = AssistedPairingCode.parse(data.getStringExtra(AddComputerManually.EXTRA_PAIR_CODE));
+        if (code == null || !code.isFresh(System.currentTimeMillis() / 1000)) {
+            Toast.makeText(this, R.string.nnyc_pair_code_expired, Toast.LENGTH_LONG).show();
+            return;
+        }
+        ComputerDetails host = managerBinder.getComputer(data.getStringExtra(AddComputerManually.EXTRA_HOST_UUID));
+        if (host != null) {
+            doPair(host, code);
+        } else {
+            Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void doPair(ComputerDetails computer) {
+        doPair(computer, null);
+    }
+
+    private void doPair(final ComputerDetails computer, AssistedPairingCode code) {
+        if (pairingInProgress) {
+            return;
+        }
         if (computer.state == ComputerDetails.State.OFFLINE || computer.activeAddress == null) {
             Toast.makeText(PcView.this, getResources().getString(R.string.pair_pc_offline), Toast.LENGTH_SHORT).show();
             return;
@@ -411,7 +446,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             return;
         }
 
-        Toast.makeText(PcView.this, getResources().getString(R.string.pairing), Toast.LENGTH_SHORT).show();
+        pairingInProgress = true;
+        Toast.makeText(this, R.string.pairing, Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -431,16 +467,15 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         success = true;
                     }
                     else {
-                        final String pinStr = PairingManager.generatePinString();
-
-                        // Spin the dialog off in a thread because it blocks
-                        Dialog.displayDialog(PcView.this, getResources().getString(R.string.pair_pairing_title),
-                                getResources().getString(R.string.pair_pairing_msg)+" "+pinStr+"\n\n"+
-                                getResources().getString(R.string.pair_pairing_help), false);
-
+                        String pin = code == null ? PairingManager.generatePinString() : code.pin;
+                        String prompt = code == null
+                                ? getString(R.string.pair_pairing_msg) + " " + pin + "\n\n" + getString(R.string.pair_pairing_help)
+                                : getString(R.string.nnyc_pair_waiting_for_host);
+                        Dialog.displayDialog(PcView.this, getString(R.string.pair_pairing_title), prompt, false);
                         PairingManager pm = httpConn.getPairingManager();
-
-                        PairState pairState = pm.pair(httpConn.getServerInfo(true), pinStr);
+                        String serverInfo = httpConn.getServerInfo(true);
+                        PairState pairState = code == null ? pm.pair(serverInfo, pin)
+                                : pm.pair(serverInfo, pin, code.requestName, code.hostFingerprint);
                         if (pairState == PairState.PIN_WRONG) {
                             message = getResources().getString(R.string.pair_incorrect_pin);
                         }
@@ -488,16 +523,22 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        pairingInProgress = false;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
                         if (toastMessage != null) {
                             Toast.makeText(PcView.this, toastMessage, Toast.LENGTH_LONG).show();
                         }
 
-                        if (toastSuccess) {
-                            // Open the app list after a successful pairing attempt
+                        if (toastSuccess && code != null) {
+                            openDesktopAfterPairing = computer.uuid;
+                            startComputerUpdates();
+                        }
+                        else if (toastSuccess) {
                             doAppList(computer, true, false);
                         }
                         else {
-                            // Start polling again if we're still in the foreground
                             startComputerUpdates();
                         }
                     }

@@ -183,6 +183,11 @@ public class PairingManager {
     }
     
     public PairState pair(String serverInfo, String pin) throws IOException, XmlPullParserException {
+        return pair(serverInfo, pin, "roth", null);
+    }
+
+    public PairState pair(String serverInfo, String pin, String requestName, String qrFingerprint)
+            throws IOException, XmlPullParserException {
         PairingHashAlgorithm hashAlgo;
 
         int serverMajorVersion = http.getServerMajorVersion(serverInfo);
@@ -206,7 +211,7 @@ public class PairingManager {
         // because the user must enter the PIN before the server responds
         String getCert = http.executePairingCommand("phrase=getservercert&salt="+
                 bytesToHex(salt)+"&clientcert="+bytesToHex(pemCertBytes),
-                false);
+                false, requestName);
         if (!NvHTTP.getXmlString(getCert, "paired", true).equals("1")) {
             return PairState.FAILED;
         }
@@ -218,6 +223,17 @@ public class PairingManager {
             // to give an empty cert in the response.
             http.unpair();
             return PairState.ALREADY_IN_PROGRESS;
+        }
+
+        if (qrFingerprint != null) {
+            try {
+                byte[] fingerprint = MessageDigest.getInstance("SHA-256").digest(serverCert.getEncoded());
+                if (!MessageDigest.isEqual(fingerprint, hexToBytes(qrFingerprint))) {
+                    throw new IOException("The host certificate differs from the pairing QR code.");
+                }
+            } catch (GeneralSecurityException e) {
+                throw new IOException("Could not verify the host certificate.", e);
+            }
         }
 
         // Require this cert for TLS to this host

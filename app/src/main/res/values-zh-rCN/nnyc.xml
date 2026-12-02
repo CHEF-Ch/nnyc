@@ -27,4 +27,6 @@
     <string name="nnyc_camera_permission">请在应用设置中允许使用相机，或直接输入主机地址。</string>
     <string name="nnyc_application_settings">应用设置</string>
     <string name="nnyc_camera_unavailable">无法打开扫码页面，请直接输入主机地址。</string>
+    <string name="nnyc_pair_code_expired">配对码已过期。请在电脑端重新生成，或使用地址手动添加。</string>
+    <string name="nnyc_pair_waiting_for_host">请在电脑端 nnyc 点「允许」以完成配对。</string>
 </resources>
