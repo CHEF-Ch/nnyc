@@ -257,7 +257,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private void startComputerUpdates() {
         // Only allow polling to start if we're bound to CMS, polling is not already running,
         // and our activity is in the foreground.
-        if (managerBinder != null && !runningPolling && inForeground) {
+        if (managerBinder != null && !runningPolling && inForeground && !pairingInProgress) {
             freezeUpdates = false;
             managerBinder.startPolling(new ComputerManagerListener() {
                 @Override

@@ -59,9 +59,20 @@ internal sealed class SunshinePairingApi : IDisposable
         if (folder == null)
             throw new IOException("找不到 Sunshine 的配置目录。");
         string certificatePath = Path.Combine(folder, "config", "credentials", "cacert.pem");
-        if (!File.Exists(certificatePath))
-            throw new IOException("找不到 Sunshine 公开证书。可使用手动配对。");
-        return X509Certificate2.CreateFromPem(File.ReadAllText(certificatePath));
+        try
+        {
+            return X509Certificate2.CreateFromPem(File.ReadAllText(certificatePath));
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Some service installations restrict the directory containing both the certificate and private key.
+            // The public certificate can be provisioned independently for this Windows user.
+            string localCertificate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "nnyc", "sunshine-public-cert.pem");
+            if (!File.Exists(localCertificate))
+                throw new IOException("无法读取 Sunshine 公开证书。请先配置公开证书副本，或使用手动配对。", e);
+            return X509Certificate2.CreateFromPem(File.ReadAllText(localCertificate));
+        }
     }
 
     public async Task<PendingPairing[]> ReadPendingAsync(CancellationToken cancellationToken)

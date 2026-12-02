@@ -128,7 +128,7 @@ public class AddComputerManually extends Activity {
 
     private void doAddPc(AddRequest request) throws InterruptedException {
         String rawUserInput = request.address();
-        String[] hostUuid = new String[1];
+        String hostUuid = null;
         boolean wrongSiteLocal = false;
         boolean invalidInput = false;
         boolean success;
@@ -153,7 +153,7 @@ public class AddComputerManually extends Activity {
 
                 details.manualAddress = new ComputerDetails.AddressTuple(host, port);
                 success = managerBinder.addComputerBlocking(details);
-                hostUuid[0] = details.uuid;
+                hostUuid = details.uuid;
                 if (!success){
                     wrongSiteLocal = isWrongSubnetSiteLocalAddress(host);
                 }
@@ -203,6 +203,7 @@ public class AddComputerManually extends Activity {
             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), dialogText, false);
         }
         else {
+            String connectedHostUuid = hostUuid;
             AddComputerManually.this.runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -210,10 +211,10 @@ public class AddComputerManually extends Activity {
 
                 if (!isFinishing()) {
                     // Close the activity
-                    if (request.pairingCode() != null && hostUuid[0] != null) {
+                    if (request.pairingCode() != null && connectedHostUuid != null) {
                         setResult(RESULT_OK, new Intent()
                                 .putExtra(EXTRA_PAIR_CODE, request.pairingCode())
-                                .putExtra(EXTRA_HOST_UUID, hostUuid[0]));
+                                .putExtra(EXTRA_HOST_UUID, connectedHostUuid));
                     }
                     AddComputerManually.this.finish();
                 }
