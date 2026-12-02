@@ -73,19 +73,8 @@ public class AddComputerManually extends Activity {
                         continue;
                     }
 
-                    byte[] targetAddrBytes = targetAddress.getAddress();
-                    byte[] ifaceAddrBytes = addr.getAddress().getAddress();
-
-                    // Compare prefix to ensure it's the same
-                    boolean addressMatches = true;
-                    for (int i = 0; i < addr.getNetworkPrefixLength(); i++) {
-                        if ((ifaceAddrBytes[i / 8] & (1 << (i % 8))) != (targetAddrBytes[i / 8] & (1 << (i % 8)))) {
-                            addressMatches = false;
-                            break;
-                        }
-                    }
-
-                    if (addressMatches) {
+                    if (Ipv4Subnet.matches((Inet4Address) addr.getAddress(), (Inet4Address) targetAddress,
+                            addr.getNetworkPrefixLength())) {
                         return false;
                     }
                 }
