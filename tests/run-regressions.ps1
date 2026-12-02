@@ -1,0 +1,39 @@
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$javaBin = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin' }
+$javac = if ($javaBin) { Join-Path $javaBin 'javac.exe' } else { 'javac' }
+$java = if ($javaBin) { Join-Path $javaBin 'java.exe' } else { 'java' }
+$classes = Join-Path ([IO.Path]::GetTempPath()) ('nnyc-regression-' + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $classes
+Push-Location -LiteralPath $repo
+try {
+    $src = 'app/src/main/java/com/limelight'
+    $files = @(
+        "$src/NativeTouchContacts.java"
+        "$src/preferences/Ipv4Subnet.java"
+        "$src/nvstream/SessionLaunchAction.java"
+        "$src/nvstream/input/MouseButtonPacket.java"
+        'tests/touch/NativeTouchContactsTest.java'
+        'tests/network/Ipv4SubnetTest.java'
+        'tests/desktop/SessionLaunchActionTest.java'
+        'tests/emulated-touch/PointerReleaseTest.java'
+    )
+    $files += (Get-ChildItem -LiteralPath "$src/binding/input/touch", 'tests/emulated-touch/fixtures' -Filter '*.java').FullName
+    & $javac -encoding UTF-8 -d $classes @files
+    if ($LASTEXITCODE) { throw 'Java test compilation failed' }
+    foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.preferences.Ipv4SubnetTest',
+            'com.limelight.nvstream.SessionLaunchActionTest', 'PointerReleaseTest')) {
+        & $java -cp $classes $suite
+        if ($LASTEXITCODE) { throw "$suite failed" }
+    }
+    dotnet run --project tests/host/HostAddressTests.csproj
+    if ($LASTEXITCODE) { throw 'Windows host address tests failed' }
+} finally {
+    Pop-Location
+    $created = Get-Item -LiteralPath $classes
+    if ($created.Parent.FullName -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') -and
+            $created.Name -match '^nnyc-regression-[0-9a-f]{32}$' -and
+            -not ($created.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $created.FullName -Recurse -Force
+    }
+}
