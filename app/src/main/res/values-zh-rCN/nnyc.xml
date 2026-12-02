@@ -24,4 +24,7 @@
     <string name="nnyc_input_mode">手指输入方式</string>
     <string name="nnyc_absolute_pointer">绝对定位鼠标</string>
     <string name="nnyc_touch_unavailable">原生触摸屏（主机未声明支持）</string>
+    <string name="nnyc_camera_permission">请在应用设置中允许使用相机，或直接输入主机地址。</string>
+    <string name="nnyc_application_settings">应用设置</string>
+    <string name="nnyc_camera_unavailable">无法打开扫码页面，请直接输入主机地址。</string>
 </resources>

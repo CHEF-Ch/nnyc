@@ -26,4 +26,7 @@
     <string name="nnyc_input_mode">Finger input</string>
     <string name="nnyc_absolute_pointer">Absolute mouse pointer</string>
     <string name="nnyc_touch_unavailable">Native touchscreen (host unsupported)</string>
+    <string name="nnyc_camera_permission">To scan a host code, allow camera access in app settings. You can also enter the address manually.</string>
+    <string name="nnyc_application_settings">App settings</string>
+    <string name="nnyc_camera_unavailable">The scanner could not open. Enter the host address manually.</string>
 </resources>

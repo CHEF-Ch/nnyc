@@ -12,6 +12,9 @@ import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.concurrent.LinkedBlockingQueue;
 
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
 import com.limelight.binding.PlatformBinding;
@@ -25,14 +28,18 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Service;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.ServiceConnection;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.os.IBinder;
 import android.view.KeyEvent;
 import android.view.View;
@@ -42,6 +49,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class AddComputerManually extends Activity {
+    private static final int REQUEST_CAMERA = 23;
     private TextView hostText;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private final LinkedBlockingQueue<String> computersToAdd = new LinkedBlockingQueue<>();
@@ -297,12 +305,15 @@ public class AddComputerManually extends Activity {
 
         View scanButton = findViewById(R.id.nnyc_scan_host);
         if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            scanButton.setOnClickListener(view -> new IntentIntegrator(this)
-                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false)
-                    .setPrompt(getString(R.string.nnyc_scan_host_hint))
-                    .initiateScan());
+            scanButton.setOnClickListener(view -> {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    openScanner();
+                } else {
+                    ActivityCompat.requestPermissions(this,
+                            new String[] { Manifest.permission.CAMERA }, REQUEST_CAMERA);
+                }
+            });
         } else {
             scanButton.setVisibility(View.GONE);
         }
@@ -310,6 +321,43 @@ public class AddComputerManually extends Activity {
         // Bind to the ComputerManager service
         bindService(new Intent(AddComputerManually.this,
                     ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+    }
+
+    private void openScanner() {
+        try {
+            new IntentIntegrator(this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false)
+                    .setPrompt(getString(R.string.nnyc_scan_host_hint))
+                    .initiateScan();
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, R.string.nnyc_camera_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_CAMERA || isFinishing()) {
+            return;
+        }
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            openScanner();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(R.string.nnyc_camera_permission)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.nnyc_application_settings, (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", getPackageName(), null)));
+                    } catch (ActivityNotFoundException ignored) {
+                        Toast.makeText(this, R.string.nnyc_camera_unavailable, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
     }
 
     @Override
