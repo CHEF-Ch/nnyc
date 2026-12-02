@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using QRCoder;
 
@@ -51,6 +50,8 @@ internal sealed class HostWindow : Form
     private readonly Label hostStatus = new() { Dock = DockStyle.Fill, Text = "正在检查 Sunshine…" };
     private readonly Button copy = new() { Text = "复制连接码", AutoSize = true, Enabled = false };
 
+    private AddressOption? manualSelection;
+
     internal HostWindow()
     {
         Text = "nnyc 主机";
@@ -85,6 +86,7 @@ internal sealed class HostWindow : Form
         addresses.AccessibleName = "主机连接地址";
         code.AccessibleName = "nnyc 连接码";
         addresses.SelectedIndexChanged += (_, _) => UpdateCode();
+        addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => Clipboard.SetText(code.Text);
         pairing.Click += (_, _) => Process.Start(new ProcessStartInfo("https://localhost:47990/") { UseShellExecute = true });
@@ -93,42 +95,21 @@ internal sealed class HostWindow : Form
 
     private async Task RefreshAddressesAsync()
     {
+        var options = HostAddresses.Read();
         addresses.Items.Clear();
-        foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces()
-                     .Where(n => n.OperationalStatus == OperationalStatus.Up &&
-                                 n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                     .OrderBy(n => n.NetworkInterfaceType != NetworkInterfaceType.Ethernet)
-                     .ThenBy(n => n.Name))
-        {
-            foreach (var unicast in adapter.GetIPProperties().UnicastAddresses)
-            {
-                var address = unicast.Address;
-                if (IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal ||
-                    address.IsIPv6Multicast || address.IsIPv6Teredo ||
-                    (address.AddressFamily == AddressFamily.InterNetwork &&
-                     address.GetAddressBytes() is [169, 254, _, _]))
-                {
-                    continue;
-                }
-                addresses.Items.Add(new AddressOption(adapter.Name, address));
-            }
-        }
-
-        if (addresses.Items.Count > 0)
-        {
-            addresses.SelectedIndex = 0;
-        }
-        else
-        {
-            UpdateCode();
-        }
+        addresses.Items.AddRange(options);
+        addresses.SelectedIndex = HostAddresses.SelectedIndex(options, manualSelection);
+        if (!Equals(manualSelection?.Address, (addresses.SelectedItem as AddressOption)?.Address) ||
+            manualSelection?.InterfaceId != (addresses.SelectedItem as AddressOption)?.InterfaceId)
+            manualSelection = null;
+        UpdateCode();
 
         try
         {
             using var client = new TcpClient();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             await client.ConnectAsync("localhost", 47989, timeout.Token);
-            hostStatus.Text = "Sunshine 已监听。请选平板能访问的主机地址。";
+            hostStatus.Text = "本机串流端口已监听，平板可达性待连接确认。";
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException)
         {
@@ -162,8 +143,4 @@ internal sealed class HostWindow : Form
         base.Dispose(disposing);
     }
 
-    private sealed record AddressOption(string Name, IPAddress Address)
-    {
-        public override string ToString() => $"{Name}  ·  {Address}";
-    }
 }
