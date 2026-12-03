@@ -23,7 +23,7 @@ internal sealed class PinWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 11);
         ClientSize = new Size(460, 316);
-        MinimumSize = new Size(430, 345);
+        MinimumSize = SizeFromClientSize(new Size(430, 300));
         StartPosition = FormStartPosition.CenterParent;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 6 };
         foreach (int h in new[] { 32, 42, 32, 42, 50 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
@@ -38,6 +38,9 @@ internal sealed class PinWindow : Form
         layout.Controls.Add(status, 0, 5);
         Controls.Add(layout);
         WindowActions.StyleButtons(this, confirm);
+        AcceptButton = confirm;
+        devices.AccessibleName = "待配对设备";
+        status.AccessibleRole = AccessibleRole.StatusBar;
         pin.TextChanged += (_, _) => UpdateButton();
         devices.SelectedIndexChanged += (_, _) => { pin.Clear(); UpdateButton(); };
         refresh.Click += async (_, _) => await RunAsync(false);
@@ -87,7 +90,7 @@ internal sealed class PinWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { lifetime.Cancel(); lifetime.Dispose(); }
+        if (disposing && !IsDisposed) { lifetime.Cancel(); lifetime.Dispose(); }
         base.Dispose(disposing);
     }
 }

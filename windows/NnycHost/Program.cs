@@ -56,11 +56,11 @@ internal static class HostCode
 
     internal static byte[] Render(IPAddress address) => Render(Format(address));
 
-    internal static byte[] Render(string content)
+    internal static byte[] Render(string content, int modulePixels = 9)
     {
         using var data = QRCodeGenerator.GenerateQrCode(content, QRCodeGenerator.ECCLevel.M);
         using var qr = new PngByteQRCode(data);
-        return qr.GetGraphic(9);
+        return qr.GetGraphic(modulePixels);
     }
 }
 
@@ -68,13 +68,15 @@ internal sealed class HostWindow : Form
 {
     private readonly Icon? windowIcon;
     private readonly ComboBox addresses = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly PictureBox picture = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
+    private readonly PictureBox picture = new QrPicture() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
     private readonly TextBox code = new() { Dock = DockStyle.Fill, ReadOnly = true };
     private readonly Label hostStatus = new() { Dock = DockStyle.Fill, Text = "正在检查 Sunshine…" };
     private readonly Button copy = new() { Text = "复制地址码", AutoSize = true, Enabled = false };
     private readonly Button pairing = new() { Text = "开始扫码配对", AutoSize = true, MinimumSize = new Size(144, 44) };
     private bool showingAddressCode;
 
+    private readonly CancellationTokenSource closed = new();
+    private bool refreshing;
     private AddressOption? manualSelection;
     private SunshinePairingApi? pairingApi;
     private readonly SunshineLoginStore savedLogin = new();
@@ -88,7 +90,7 @@ internal sealed class HostWindow : Form
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(614, 550);
-        MinimumSize = new Size(612, 510);
+        MinimumSize = SizeFromClientSize(new Size(566, 472));
         BackColor = Color.FromArgb(246, 249, 252);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -143,7 +145,7 @@ internal sealed class HostWindow : Form
             showingAddressCode = !showingAddressCode;
             toggleCode.Text = showingAddressCode ? "收起手动地址码" : "显示手动地址码";
             codeHint.Visible = !showingAddressCode;
-            picture.Visible = showingAddressCode;
+            picture.Visible = code.Visible = copy.Visible = showingAddressCode;
             UpdateCode();
         };
 
@@ -152,7 +154,10 @@ internal sealed class HostWindow : Form
         addresses.SelectedIndexChanged += (_, _) => UpdateCode();
         addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
-        copy.Click += (_, _) => Clipboard.SetText(code.Text);
+        copy.Click += (_, _) => {
+            try { Clipboard.SetText(code.Text); hostStatus.Text = "地址码已复制，可粘贴到控制端。"; }
+            catch (System.Runtime.InteropServices.ExternalException) { hostStatus.Text = "剪贴板正被占用，请重试。"; }
+        };
         async Task PairAsync(bool useInvitation)
         {
             var selected = addresses.SelectedItem as AddressOption;
@@ -177,6 +182,10 @@ internal sealed class HostWindow : Form
             }
         };
         pairing.Click += async (_, _) => await PairAsync(true);
+        AcceptButton = pairing;
+        hostStatus.AccessibleRole = AccessibleRole.StatusBar;
+        FormClosed += (_, _) => closed.Cancel();
+        code.Visible = copy.Visible = false;
         Shown += async (_, _) => await RefreshAddressesAsync();
     }
 
@@ -184,7 +193,9 @@ internal sealed class HostWindow : Form
     {
         try
         {
-            string fingerprint = SunshinePairingApi.GetFingerprint();
+            hostStatus.Text = "正在连接本机 Sunshine…";
+            string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint, closed.Token);
+            if (closed.IsCancellationRequested) return;
             if (pairingApi?.Fingerprint != fingerprint)
             {
                 pairingApi?.Dispose();
@@ -194,7 +205,7 @@ internal sealed class HostWindow : Form
             if (pairingApi == null)
             {
                 NetworkCredential? remembered = null;
-                try { remembered = savedLogin.Read(fingerprint); }
+                try { remembered = await Task.Run(() => savedLogin.Read(fingerprint), closed.Token); }
                 catch (System.ComponentModel.Win32Exception) { }
 
                 if (remembered != null)
@@ -211,7 +222,10 @@ internal sealed class HostWindow : Form
                 if (pairingApi == null)
                 {
                     using var login = new LoginWindow();
-                    if (login.ShowDialog(this) != DialogResult.OK) return;
+                    if (login.ShowDialog(this) != DialogResult.OK) {
+                        hostStatus.Text = "已取消本次配对登录。";
+                        return;
+                    }
 
                     var entered = new NetworkCredential(login.Username, login.TakePassword());
                     pairingApi = await ConnectAsync(entered, fingerprint);
@@ -228,8 +242,12 @@ internal sealed class HostWindow : Form
             }
 
             if (IsDisposed || pairingApi == null) return;
-            using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
-            window.ShowDialog(this);
+            hostStatus.Text = "本机 Sunshine 已连接。";
+            DialogResult result;
+            do {
+                using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
+                result = window.ShowDialog(this);
+            } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
             or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
@@ -243,7 +261,7 @@ internal sealed class HostWindow : Form
         SunshinePairingApi? candidate = new(login, fingerprint);
         try
         {
-            await candidate.ReadPendingAsync(CancellationToken.None);
+            await candidate.ReadPendingAsync(closed.Token);
             if (IsDisposed) return null;
             var connected = candidate;
             candidate = null;
@@ -257,26 +275,34 @@ internal sealed class HostWindow : Form
 
     private async Task RefreshAddressesAsync()
     {
-        var options = HostAddresses.Read();
-        addresses.Items.Clear();
-        addresses.Items.AddRange(options);
-        addresses.SelectedIndex = HostAddresses.SelectedIndex(options, manualSelection);
-        if (!Equals(manualSelection?.Address, (addresses.SelectedItem as AddressOption)?.Address) ||
-            manualSelection?.InterfaceId != (addresses.SelectedItem as AddressOption)?.InterfaceId)
-            manualSelection = null;
-        UpdateCode();
-
-        try
-        {
+        if (refreshing || closed.IsCancellationRequested) return;
+        refreshing = true;
+        hostStatus.Text = "正在读取网络地址…";
+        try {
+            var options = await Task.Run(HostAddresses.Read, closed.Token);
+            if (closed.IsCancellationRequested) return;
+            addresses.BeginUpdate();
+            try {
+                addresses.Items.Clear();
+                addresses.Items.AddRange(options);
+                addresses.SelectedIndex = HostAddresses.SelectedIndex(options, manualSelection);
+                var selected = addresses.SelectedItem as AddressOption;
+                if (!Equals(manualSelection?.Address, selected?.Address) || manualSelection?.InterfaceId != selected?.InterfaceId)
+                    manualSelection = null;
+            } finally { addresses.EndUpdate(); }
+            UpdateCode();
             using var client = new TcpClient();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(1));
             await client.ConnectAsync("localhost", 47989, timeout.Token);
-            hostStatus.Text = "本机串流端口已监听，控制端可达性待连接确认。";
+            if (!closed.IsCancellationRequested) hostStatus.Text = "本机串流端口已监听，等待控制端连接。";
         }
-        catch (Exception e) when (e is SocketException or OperationCanceledException)
+        catch (Exception e) when (e is SocketException or OperationCanceledException or System.Net.NetworkInformation.NetworkInformationException
+                or IOException or UnauthorizedAccessException)
         {
-            hostStatus.Text = "本机 Sunshine 串流端口暂不可用。请先启动 Sunshine。";
+            if (!closed.IsCancellationRequested) hostStatus.Text = "无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。";
         }
+        finally { refreshing = false; }
     }
 
     private void UpdateCode()
@@ -290,7 +316,7 @@ internal sealed class HostWindow : Form
         code.Text = option == null ? string.Empty : HostCode.Format(option.Address);
         if (option != null && showingAddressCode)
         {
-            using var png = new MemoryStream(HostCode.Render(option.Address));
+            using var png = new MemoryStream(HostCode.Render(HostCode.Format(option.Address), 1));
             using var image = Image.FromStream(png);
             picture.Image = new Bitmap(image);
         }
@@ -300,6 +326,7 @@ internal sealed class HostWindow : Form
     {
         if (disposing)
         {
+            if (!IsDisposed) { closed.Cancel(); closed.Dispose(); }
             picture.Image?.Dispose();
             pairingApi?.Dispose();
         }

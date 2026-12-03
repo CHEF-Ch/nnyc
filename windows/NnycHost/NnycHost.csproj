@@ -3,10 +3,11 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.3.0-preview</Version>
+    <Version>0.3.1-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(SunshineInstaller)' != ''">
@@ -16,6 +17,7 @@
     <EmbeddedResource Include="$(MoonlightPortable)" LogicalName="Nnyc.Moonlight.x64.zip" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Nnyc.WindowsUi.Tests" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
 </Project>

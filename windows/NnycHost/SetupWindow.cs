@@ -23,11 +23,10 @@ internal sealed class SetupWindow : Form
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(600, 420);
-        MinimumSize = new Size(575, 448);
+        MinimumSize = SizeFromClientSize(new Size(575, 400));
         StartPosition = FormStartPosition.CenterScreen;
 
-        folder.Text = Directory.Exists(@"F:\") ? @"F:\nnyc" : Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "nnyc");
+        folder.Text = SetupInstall.SuggestedFolder();
         bool existing = SetupInstall.ServicePresent;
         installHost.Checked = existing;
         installHost.Enabled = !existing;
@@ -89,7 +88,7 @@ internal sealed class SetupWindow : Form
         installHost.Enabled = action.Enabled = choose.Enabled = folder.Enabled = privateLan.Enabled = false;
         try
         {
-            status.Text = "正在检查并准备 Sunshine…";
+            status.Text = installHost.Checked ? "正在检查并准备 Sunshine…" : "正在安装控制端…";
             int code = installHost.Checked ? await SetupInstall.EnsureServiceAsync(privateLan.Checked) : 0;
             if (code is not (0 or 3010))
                 throw new IOException($"Sunshine 安装未完成。Windows 安装程序返回 {code}。");

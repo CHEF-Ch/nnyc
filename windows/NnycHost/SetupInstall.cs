@@ -212,6 +212,25 @@ internal static class SetupInstall
         return installer.ExitCode;
     }
 
+    internal static string SuggestedFolder()
+    {
+        string fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "nnyc");
+        try {
+            string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            foreach (string name in new[] { "nnyc.lnk", "nnyc 主机.lnk" }) {
+                string path = Path.Combine(menu, name);
+                if (!File.Exists(path)) continue;
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+                string target = shell.CreateShortcut(path).TargetPath;
+                if (Path.IsPathFullyQualified(target) && File.Exists(target)
+                        && string.Equals(Path.GetFileName(target), "nnyc-host.exe", StringComparison.OrdinalIgnoreCase))
+                    return Path.GetDirectoryName(target)!;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { }
+        return fallback;
+    }
+
     internal static string InstallHelper(string folder)
     {
         string root = Path.GetFullPath(folder);

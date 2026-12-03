@@ -83,6 +83,7 @@ internal sealed class LoginWindow : Form
         layout.Controls.Add(actions, 0, 5);
         layout.SetColumnSpan(actions, 2);
         Controls.Add(layout);
+        WindowActions.StyleButtons(this, proceed);
 
         Shown += (_, _) => user.Focus();
     }

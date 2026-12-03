@@ -8,10 +8,16 @@ internal static class WindowActions
 {
     internal static void StyleButtons(Control parent, Button primary)
     {
+        if (SystemInformation.HighContrast && parent is Form) parent.BackColor = SystemColors.Window;
         foreach (Control child in parent.Controls)
         {
             if (child is Button button)
             {
+                if (SystemInformation.HighContrast) {
+                    button.FlatStyle = FlatStyle.System;
+                    button.UseVisualStyleBackColor = true;
+                    continue;
+                }
                 button.FlatStyle = FlatStyle.Flat;
                 button.FlatAppearance.BorderColor = Color.FromArgb(30, 98, 112);
                 button.BackColor = button == primary ? Color.FromArgb(20, 89, 105) : Color.White;
@@ -28,13 +34,14 @@ internal sealed class RoleWindow : Form
     internal RoleWindow()
     {
         Text = "nnyc";
+        AccessibleDescription = "选择控制其他电脑或允许控制本机。";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 12);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(242, 247, 248);
         ClientSize = new Size(530, 345);
-        MinimumSize = new Size(470, 365);
+        MinimumSize = SizeFromClientSize(new Size(455, 315));
         var grid = new TableLayoutPanel { Padding = new Padding(28), Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 69));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
@@ -45,7 +52,7 @@ internal sealed class RoleWindow : Form
         var host = new Button { Text = "允许控制本机", Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 8) };
         grid.Controls.Add(client, 0, 1);
         grid.Controls.Add(host, 0, 2);
-        var state = new Label { Dock = DockStyle.Fill, Text = "选择这次要使用的身份。", TextAlign = ContentAlignment.MiddleLeft };
+        var state = new Label { Dock = DockStyle.Fill, Text = $"选择这次要使用的身份。  ·  {Application.ProductVersion?.Split('+')[0]}", TextAlign = ContentAlignment.MiddleLeft };
         grid.Controls.Add(state, 0, 3);
         Controls.Add(grid);
         WindowActions.StyleButtons(this, client);
@@ -100,7 +107,7 @@ internal sealed class ControllerWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(530, 255);
-        MinimumSize = new Size(510, 282);
+        MinimumSize = SizeFromClientSize(new Size(500, 242));
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 4 };
         foreach (int h in new[] { 38, 46, 56 }) grid.RowStyles.Add(new RowStyle(SizeType.Absolute, h));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -112,6 +119,7 @@ internal sealed class ControllerWindow : Form
         grid.Controls.Add(status, 0, 3);
         Controls.Add(grid);
         WindowActions.StyleButtons(this, desktop);
+        AcceptButton = desktop;
         pair.Click += async (_, _) => await RunAsync("pair");
         desktop.Click += async (_, _) => await RunAsync("stream");
         browse.Click += async (_, _) => await RunAsync("");

@@ -31,6 +31,8 @@ try {
     }
     dotnet run --project tests/host/HostAddressTests.csproj
     if ($LASTEXITCODE) { throw 'Windows host address tests failed' }
+    dotnet run --project tests/windows-ui/WindowsUiTests.csproj
+    if ($LASTEXITCODE) { throw 'Windows UI regression checks failed' }
 } finally {
     Pop-Location
     $created = Get-Item -LiteralPath $classes

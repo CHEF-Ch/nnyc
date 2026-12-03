@@ -15,7 +15,11 @@ internal sealed class PairingWindow : Form
     private readonly Label status = new() { Dock = DockStyle.Fill, Text = "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。" };
     private readonly Button allow = new() { Text = "允许", Enabled = false, AutoSize = true };
     private readonly Button deny = new() { Text = "拒绝", Enabled = false, AutoSize = true };
-    private readonly PictureBox qr = new() { Dock = DockStyle.Fill, BackColor = Color.White, SizeMode = PictureBoxSizeMode.Zoom };
+    private readonly Button copy = new() { Text = "复制邀请", AutoSize = true };
+    private readonly Button renew = new() { Text = "重新生成", Visible = false, AutoSize = true, DialogResult = DialogResult.Retry };
+    private readonly Label remaining = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AccessibleName = "邀请剩余时间" };
+    private readonly System.Windows.Forms.Timer clock = new() { Interval = 250 };
+    private readonly PictureBox qr = new QrPicture() { Dock = DockStyle.Fill, BackColor = Color.White, SizeMode = PictureBoxSizeMode.Zoom };
     private PendingPairing? current;
     private bool deciding;
 
@@ -23,38 +27,49 @@ internal sealed class PairingWindow : Form
     {
         this.api = api;
         Text = "nnyc 扫码配对";
-        ClientSize = new Size(460, 520);
-        MinimumSize = new Size(380, 440);
+        Font = new Font("Segoe UI", 11);
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(510, 525);
+        MinimumSize = SizeFromClientSize(new Size(475, 405));
         StartPosition = FormStartPosition.CenterParent;
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(18) };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(18) };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         var done = new Button { Text = "关闭", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var copy = new Button { Text = "复制邀请", AutoSize = true };
-        actions.Controls.AddRange([done, allow, deny, copy]);
+        actions.Controls.AddRange([done, allow, deny, copy, renew]);
         CancelButton = done;
         layout.Controls.Add(status, 0, 0);
         layout.Controls.Add(qr, 0, 1);
-        layout.Controls.Add(actions, 0, 2);
+        layout.Controls.Add(remaining, 0, 2);
+        layout.Controls.Add(actions, 0, 3);
         Controls.Add(layout);
         string code = HostCode.Pairing(address, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds());
         copy.Click += (_, _) => {
             if (DateTimeOffset.UtcNow >= expires || qr.Image == null) return;
-            try { Clipboard.SetText(code); }
+            try { Clipboard.SetText(code); copy.Text = "已复制"; }
             catch (System.Runtime.InteropServices.ExternalException) { status.Text = "剪贴板忙，请重试。"; }
         };
         WindowActions.StyleButtons(this, allow);
-        using var imageBytes = new MemoryStream(HostCode.Render(code));
+        using var imageBytes = new MemoryStream(HostCode.Render(code, 1));
         using var image = Image.FromStream(imageBytes);
         qr.Image = new Bitmap(image);
 
         poll.Tick += async (_, _) => await PollAsync();
         allow.Click += async (_, _) => await DecideAsync(true);
         deny.Click += async (_, _) => await DecideAsync(false);
-        Shown += (_, _) => poll.Start();
-        FormClosed += (_, _) => { poll.Stop(); close.Cancel(); };
+        void UpdateClock()
+        {
+            int seconds = Math.Max(0, (int)Math.Ceiling((expires - DateTimeOffset.UtcNow).TotalSeconds));
+            if (seconds == 0 && !deciding) { Finish("配对邀请已过期。"); return; }
+            remaining.Text = $"邀请剩余 {seconds / 60:D2}:{seconds % 60:D2}";
+        }
+        clock.Tick += (_, _) => UpdateClock();
+        Shown += (_, _) => { UpdateClock(); clock.Start(); poll.Start(); };
+        FormClosed += (_, _) => { poll.Stop(); clock.Stop(); close.Cancel(); };
     }
 
     private async Task PollAsync()
@@ -69,7 +84,7 @@ internal sealed class PairingWindow : Form
         try
         {
             var pending = await api.ReadPendingAsync(close.Token);
-            if (close.IsCancellationRequested || IsDisposed) return;
+            if (close.IsCancellationRequested || IsDisposed || qr.Image == null || deciding) return;
             var matching = pending.Where(p => string.Equals(p.Name, "nnyc-" + request, StringComparison.Ordinal)).ToArray();
             current = matching.Length == 1 ? matching[0] : null;
             allow.Enabled = deny.Enabled = current != null;
@@ -95,6 +110,8 @@ internal sealed class PairingWindow : Form
         }
         deciding = true;
         poll.Stop();
+        clock.Stop();
+        remaining.Text = "正在提交决定…";
         allow.Enabled = deny.Enabled = false;
         try
         {
@@ -112,6 +129,10 @@ internal sealed class PairingWindow : Form
     private void Finish(string message)
     {
         poll.Stop();
+        clock.Stop();
+        copy.Visible = false;
+        renew.Visible = true;
+        remaining.Text = "";
         current = null;
         allow.Enabled = deny.Enabled = false;
         status.Text = message;
@@ -122,9 +143,10 @@ internal sealed class PairingWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
             poll.Dispose();
+            clock.Dispose();
             qr.Image?.Dispose();
             close.Cancel();
             close.Dispose();

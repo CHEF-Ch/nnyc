@@ -1,24 +1,26 @@
 # nnyc
 
-nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine as its streaming host and retains the upstream GPL-3.0 license.
+nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine on Windows and includes a desktop controller based on Moonlight Qt. Android is a controller. The Android fork retains the upstream GPL-3.0 license.
 
 ## Windows integrated setup
 
-Run `nnyc-setup-win-x64.exe` to install the companion. On a fresh Windows x64 host the setup contains the signed [Sunshine 2026.914.233613 installer and source release](https://github.com/LizardByte/Sunshine/releases/tag/v2026.914.233613) and the self-contained .NET desktop runtime. Sunshine uses its default protected installation directory. The companion can use a user-selected folder. Setup requests administrator consent to install the Sunshine service. On an existing host it keeps the installed Sunshine version, account and firewall settings.
+Run `nnyc-setup-win-x64.exe`. The Windows home offers **控制其他电脑** and **允许控制本机**. The controller includes the [Moonlight Qt 6.2.0 Windows release and corresponding source](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0). Pair or open Desktop by address, or launch its native device and game library. The installer also contains the [signed Sunshine 2026.914.233613 installer and corresponding source](https://github.com/LizardByte/Sunshine/releases/tag/v2026.914.233613) and the .NET Desktop runtime. A controller-only installation can enable the host role later. Installing a new Sunshine service requires administrator consent. Existing service settings and pairings are preserved. Upgrades suggest the previous helper directory. New installations default to the current user's Programs folder.
 
 On a new installation, the setup generates a local admin login and puts it in the current user's Windows Credential Manager. Existing Sunshine accounts can opt into the same store from the assistant login window. Use **清除已保存登录** to remove only the local stored login. The optional first-install firewall rules allow Sunshine streaming from the local subnet on Windows Private networks. Windows Public profiles and routed campus networks use their existing narrow rules.
 
 To build the integrated setup with an official Windows x64 MSI of the pinned version, run:
 
 ```powershell
-.\windows\Build-Installer.ps1 -SunshineMsi <path-to-msi> -OutputDirectory <release-directory>
+.\windows\Build-Installer.ps1 -SunshineMsi <path-to-msi> -MoonlightPortable <path-to-official-x64-zip> -OutputDirectory <release-directory>
 ```
 
 ## Windows and Android pairing
 
 The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. The framework-dependent standalone build uses the .NET 8 Desktop Runtime. The integrated installer includes its own runtime.
 
-For assisted pairing, choose **扫码配对** on the Windows helper and enter the Sunshine management credentials in the local Windows window. Scan the resulting two-minute code in nnyc, confirm the address, and approve the matching request on the computer. The assistant uses Sunshine's local PIN API, and Android checks the Sunshine certificate against the code. The credentials stay in memory in the Windows helper. The basic connection QR and pasted addresses also work with the standard manual PIN flow.
+For Android, open **允许控制本机 → 开始扫码配对**. Scan the two-minute invitation on Android or paste it into Add device. Approve the matching request in the Windows window. Android checks the host certificate against the invitation. Existing Sunshine accounts may need one local sign-in, with optional storage in Windows Credential Manager. For ordinary PC or Android PIN pairing, use **输入控制端 PIN** in the host window, select the matching device and enter the four digits shown on the controller. Both flows submit approval through the certificate-pinned local management API. The address-only QR does not carry pairing credentials.
+
+During a device change, disconnect the old controller while keeping the host app open, then resume from the separately paired controller. Exclusive live input handoff between two controllers still requires host-side arbitration.
 
 If the Sunshine service protects its credential directory, export only the Sunshine public `cacert.pem` with administrator access to `%LOCALAPPDATA%/nnyc/sunshine-public-cert.pem` for the Windows user running the helper. The assistant checks this certificate against the service before sending management credentials.
 
