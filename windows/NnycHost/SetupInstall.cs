@@ -152,9 +152,9 @@ internal static class SetupInstall
     {
         if (!File.Exists(PendingSetup)) return false;
 
-        string fingerprint = SunshinePairingApi.GetFingerprint();
+        string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint);
         var store = new SunshineLoginStore();
-        var existing = store.Read(fingerprint);
+        var existing = await Task.Run(() => store.Read(fingerprint));
         if (existing != null)
         {
             using var previous = new SunshinePairingApi(existing, fingerprint);
@@ -259,4 +259,7 @@ internal static class SetupInstall
         shortcut.Save();
         return destination;
     }
+
+    internal static Task<string> InstallHelperAsync(string folder) =>
+        Task.Run(() => InstallHelper(folder));
 }

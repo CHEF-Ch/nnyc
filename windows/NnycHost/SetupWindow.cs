@@ -93,7 +93,7 @@ internal sealed class SetupWindow : Form
             if (code is not (0 or 3010))
                 throw new IOException($"Sunshine 安装未完成。Windows 安装程序返回 {code}。");
 
-            string helper = SetupInstall.InstallHelper(folder.Text.Trim());
+            string helper = await SetupInstall.InstallHelperAsync(folder.Text.Trim());
             restartRequired = code == 3010;
             bool initialized = false;
             if (!restartRequired && installHost.Checked)
