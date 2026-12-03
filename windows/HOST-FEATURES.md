@@ -8,7 +8,7 @@
 
 电脑运行 nnyc 的「允许控制本机」后，Pad 可从「串流浮窗 → 会话 → 隐私屏保」直接开启或关闭。屏保随当前串流保持开启。退出串流时会恢复显示，意外断连后最长约 60 秒自动恢复。本机可按 Ctrl+Alt+P 立即恢复。
 
-默认屏保是深色画面。Pad 的设备菜单提供「屏保图库」，可添加 PNG 或 JPEG 图片，单张上限 16 MiB。图片保存在 Windows 安装目录旁的 `screensavers` 文件夹。串流中可切换已添加的图片或恢复默认。若从串流菜单打开图库添加文件，当前串流会结束。
+默认屏保是深色画面。Pad 的设备菜单提供「屏保图库」，可添加 PNG 或 JPEG 图片，单张上限 16 MiB。图片保存在 Windows 安装目录旁的 `screensavers` 文件夹。「更换屏保」会显示缩略图，点图即可选择，带边框的是当前屏保。串流中也能更换已添加的图片或恢复默认。若从串流菜单打开图库添加文件，当前串流会结束。
 
 屏保覆盖 Windows 当前显示区域，并通过 Windows API 从支持该功能的捕获中排除。系统级安全桌面及其他置顶程序可能影响覆盖效果。[Windows 捕获排除 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 

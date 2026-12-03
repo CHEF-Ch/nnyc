@@ -65,6 +65,18 @@ public final class DeviceToolsClient implements AutoCloseable {
         }
     }
 
+    byte[] screensaverThumbnail(String name) throws Exception {
+        try (SSLSocket socket = connect()) {
+            writeFrame(new DataOutputStream(socket.getOutputStream()), request("privacy-thumbnail").put("name", name));
+            var in = new DataInputStream(socket.getInputStream());
+            long size = readFrame(in).getLong("size");
+            if (size <= 0 || size > 256 * 1024) throw new IOException("Invalid thumbnail size.");
+            byte[] preview = new byte[(int) size];
+            in.readFully(preview);
+            return preview;
+        }
+    }
+
     void upload(File staged, String name, String hash) throws Exception {
         upload("upload", staged, name, hash, MAX_FILE);
     }

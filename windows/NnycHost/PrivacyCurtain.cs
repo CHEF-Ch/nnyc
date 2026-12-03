@@ -119,13 +119,13 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
-            BackColor = Color.FromArgb(28, 32, 38);
+            BackColor = PrivacyScreensavers.Background;
             BackgroundImageLayout = ImageLayout.Zoom;
             Bounds = bounds;
             hint = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                Text = "nnyc 隐私屏保\r\n按 Ctrl + Alt + P 恢复显示", ForeColor = Color.White,
+                Text = PrivacyScreensavers.RecoveryText, ForeColor = Color.White,
                 Font = new Font("Segoe UI", 20)
             };
             Controls.Add(hint);

@@ -27,6 +27,7 @@
     <string name="nnyc_privacy_library">屏保图库</string>
     <string name="nnyc_privacy_default">默认深色屏保</string>
     <string name="nnyc_privacy_change">更换屏保</string>
+    <string name="nnyc_privacy_preview_failed">部分缩略图未加载，请关闭后重试。</string>
     <string name="nnyc_privacy_change_current">更换屏保（%1$s）</string>
     <string name="nnyc_privacy_selected">当前屏保：%1$s</string>
     <string name="nnyc_privacy_changed">屏保已更换。</string>

@@ -52,7 +52,7 @@ public final class PrivacyLibraryActivity extends Activity {
         findViewById(R.id.nnyc_privacy_library_add).setOnClickListener(v -> pickImage());
         findViewById(R.id.nnyc_privacy_library_change).setOnClickListener(v ->
                 runRequest(client -> client.command("privacy-list"), catalog ->
-                        catalog.showPicker(this, R.style.NnycPickerTheme, name ->
+                        PrivacyScreensaverPicker.show(this, R.style.NnycPickerTheme, uuid, address, catalog, name ->
                                 runRequest(client -> client.command("privacy-select", name), null))));
         runRequest(client -> client.command("privacy-list"), null);
     }

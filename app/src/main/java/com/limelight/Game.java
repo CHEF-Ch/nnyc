@@ -34,6 +34,7 @@ import com.limelight.preferences.RecentStreamHost;
 import com.limelight.devicetools.DeviceToolsClient;
 import com.limelight.devicetools.PrivacyLibraryActivity;
 import com.limelight.devicetools.PrivacyScreensaverCatalog;
+import com.limelight.devicetools.PrivacyScreensaverPicker;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
@@ -1853,7 +1854,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     }, (dialog, item) -> {
                         if (!connected) return;
                         if (item == 0) setPrivacyScreen(!catalog.active());
-                        else if (item == 1) catalog.showPicker(this, R.style.NnycStreamPickerTheme, name ->
+                        else if (item == 1) PrivacyScreensaverPicker.show(this, R.style.NnycStreamPickerTheme,
+                                uuid, address, catalog, name ->
                                 requestPrivacy("privacy-select", name, response ->
                                         Toast.makeText(this, R.string.nnyc_privacy_changed, Toast.LENGTH_SHORT).show()));
                         else new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)

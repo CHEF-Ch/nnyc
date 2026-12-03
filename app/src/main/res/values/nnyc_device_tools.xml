@@ -27,6 +27,7 @@
     <string name="nnyc_privacy_library">Screensaver library</string>
     <string name="nnyc_privacy_default">Default dark screensaver</string>
     <string name="nnyc_privacy_change">Change screensaver</string>
+    <string name="nnyc_privacy_preview_failed">Some previews couldn’t load. Reopen the picker to retry.</string>
     <string name="nnyc_privacy_change_current">Change screensaver (%1$s)</string>
     <string name="nnyc_privacy_selected">Current screensaver: %1$s</string>
     <string name="nnyc_privacy_changed">Screensaver changed.</string>

@@ -22,11 +22,19 @@ internal static class DeviceToolsTests
             using var clientCertificate = CreateCertificate("pad");
             using var unrelated = CreateCertificate("unpaired");
             WritePairingState(statePath, clientCertificate, "true");
+            string libraryFolder = folder.CreateSubdirectory("screensavers").FullName;
+            const string testImage = "test-screen.png";
+            using (var picture = new Bitmap(64, 36))
+            {
+                using (var paint = Graphics.FromImage(picture)) paint.Clear(Color.Coral);
+                picture.Save(Path.Combine(libraryFolder, testImage), System.Drawing.Imaging.ImageFormat.Png);
+            }
             using var server = new DeviceToolsServer(IPAddress.Loopback, share, (operation, _) =>
             {
                 state = operation switch { "privacy-test" => "trial", "privacy-keep" => "on", "privacy-off" => "off", _ => state };
                 return Task.FromResult(state);
-            }, new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), port: 0);
+            }, new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer),
+                port: 0, screensavers: new PrivacyScreensavers(libraryFolder));
             int port = server.Port;
             string pin = hostCertificate.GetCertHashString(HashAlgorithmName.SHA256);
             async Task<JsonElement> Request(object request) => await RequestAsync(port, pin, clientCertificate, request);
@@ -42,6 +50,23 @@ internal static class DeviceToolsTests
                 "privacy preview is authorized");
             Check((await Request(new { operation = "privacy-off" })).GetProperty("state").GetString() == "off",
                 "privacy recovery is reachable");
+            Check(!IsOk(await Request(new { operation = "privacy-thumbnail", name = "../" + testImage })),
+                "thumbnails stay within the screensaver library");
+            foreach (string name in new[] { "", testImage })
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                using var connection = await ConnectAsync(port, pin, clientCertificate, deadline.Token);
+                await WriteAsync(connection, new { operation = "privacy-thumbnail", name }, deadline.Token);
+                JsonElement reply = await ReadAsync(connection, deadline.Token);
+                Check(IsOk(reply), "thumbnail response");
+                byte[] jpeg = new byte[reply.GetProperty("size").GetInt32()];
+                await connection.ReadExactlyAsync(jpeg, deadline.Token);
+                using var preview = new Bitmap(new MemoryStream(jpeg));
+                Check(preview.Width == 320 && preview.Height == 180, "preview dimensions");
+                Color sampled = preview.GetPixel(30, 30);
+                Check(name.Length == 0 ? sampled.R < 60 : sampled.R > 210,
+                    "preview shows the actual default or selected image");
+            }
 
             byte[] payload = [1, 3, 4, 9];
             string sha256 = Convert.ToHexString(SHA256.HashData(payload));
@@ -77,7 +102,7 @@ internal static class DeviceToolsTests
         {
             folder.Delete(recursive: true);
         }
-        Console.WriteLine("PASS Sunshine pairing reuse, disabled/missing/unpaired client rejection, upload/download, host pinning and privacy dispatch.");
+        Console.WriteLine("PASS Sunshine pairing reuse, disabled/missing/unpaired client rejection, upload/download, host pinning, privacy dispatch and previews.");
     }
 
     private static X509Certificate2 CreateCertificate(string name)

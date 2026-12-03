@@ -1,10 +1,13 @@
 using System.Drawing.Imaging;
+using System.Drawing.Drawing2D;
 
 namespace NnycHost;
 
 internal sealed class PrivacyScreensavers(string folder)
 {
     internal const long MaxImageBytes = 16 * 1024 * 1024;
+    internal static readonly Color Background = Color.FromArgb(28, 32, 38);
+    internal const string RecoveryText = "nnyc 隐私屏保\r\n按 Ctrl + Alt + P 恢复显示";
     private readonly string selection = Path.Combine(folder, "selected.txt");
 
     internal string Selected
@@ -43,6 +46,35 @@ internal sealed class PrivacyScreensavers(string folder)
     {
         string name = Selected;
         return name.Length == 0 ? null : Load(name);
+    }
+
+    internal byte[] Thumbnail(string name)
+    {
+        const int width = 320, height = 180;
+        using var thumbnail = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+        using (var canvas = Graphics.FromImage(thumbnail))
+        {
+            canvas.Clear(Background);
+            if (name.Length == 0)
+            {
+                using var font = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
+                using var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                canvas.DrawString(RecoveryText, font, Brushes.White, new RectangleF(0, 0, width, height), align);
+            }
+            else
+            {
+                ValidateImageName(name);
+                using var image = Load(name);
+                float scale = Math.Min((float)width / image.Width, (float)height / image.Height);
+                float scaledWidth = image.Width * scale;
+                float scaledHeight = image.Height * scale;
+                canvas.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                canvas.DrawImage(image, (width - scaledWidth) / 2, (height - scaledHeight) / 2, scaledWidth, scaledHeight);
+            }
+        }
+        using var encoded = new MemoryStream();
+        thumbnail.Save(encoded, ImageFormat.Jpeg);
+        return encoded.ToArray();
     }
 
     internal void ValidateNew(string name, long size)

@@ -106,6 +106,15 @@ internal sealed class DeviceToolsServer : IDisposable
             return;
         }
 
+        if (request.Operation == "privacy-thumbnail")
+        {
+            var library = screensavers ?? throw new InvalidOperationException("请更新电脑端 nnyc 后使用屏保图库。");
+            byte[] preview = library.Thumbnail(request.Name ?? "");
+            await WriteAsync(stream, new { ok = true, size = preview.Length }, token);
+            await stream.WriteAsync(preview, token);
+            return;
+        }
+
         if (request.Operation is "privacy-list" or "privacy-select" or "privacy-upload")
         {
             var library = screensavers ?? throw new InvalidOperationException("请更新电脑端 nnyc 后使用屏保图库。");
