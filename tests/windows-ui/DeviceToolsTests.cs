@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using NnycHost;
 
@@ -12,49 +13,53 @@ internal static class DeviceToolsTests
     internal static async Task RunAsync()
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory("nnyc-tools-test-");
+        string share = folder.CreateSubdirectory("shared").FullName;
+        string statePath = Path.Combine(folder.FullName, "state.json");
         try
         {
             string state = "off";
-            using var server = new DeviceToolsServer(IPAddress.Loopback, folder.FullName, (operation, _) =>
+            using var hostCertificate = CreateCertificate("host");
+            using var clientCertificate = CreateCertificate("pad");
+            using var unrelated = CreateCertificate("unpaired");
+            WritePairingState(statePath, clientCertificate, "true");
+            using var server = new DeviceToolsServer(IPAddress.Loopback, share, (operation, _) =>
             {
                 state = operation switch { "privacy-test" => "trial", "privacy-keep" => "on", "privacy-off" => "off", _ => state };
                 return Task.FromResult(state);
-            }, port: 0);
-            var invite = new Uri(server.Invitation);
-            string[] parameters = invite.Query.TrimStart('?').Split('&');
-            string pin = parameters[0]["pin=".Length..];
-            string inviteKey = parameters[1]["invite=".Length..];
-            Check(!IsOk(await RequestAsync(invite.Port, pin, new { operation = "list", key = inviteKey })),
-                "an invitation cannot be used as an access key");
-            JsonElement claimed = await RequestAsync(invite.Port, pin, new { operation = "pair", key = inviteKey });
-            Check(IsOk(claimed), "claiming a valid invite");
-            string key = claimed.GetProperty("key").GetString()!;
-            Check(!IsOk(await RequestAsync(invite.Port, pin, new { operation = "pair", key = inviteKey })), "invite replay");
-            Check(IsOk(await RequestAsync(invite.Port, pin, new { operation = "list", key })), "authorized list");
-            Check(!IsOk(await RequestAsync(invite.Port, pin, new { operation = "download", key, name = "../other" })),
+            }, new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), port: 0);
+            int port = server.Port;
+            string pin = hostCertificate.GetCertHashString(HashAlgorithmName.SHA256);
+            async Task<JsonElement> Request(object request) => await RequestAsync(port, pin, clientCertificate, request);
+            Check(IsOk(await Request(new { operation = "list" })), "paired client can list without another approval");
+            await CheckRejectedAsync(port, pin, unrelated);
+            await CheckRejectedAsync(port, pin, null);
+            WritePairingState(statePath, clientCertificate, "false");
+            await CheckRejectedAsync(port, pin, clientCertificate);
+            WritePairingState(statePath, clientCertificate, "true");
+            Check(!IsOk(await Request(new { operation = "download", name = "../other" })),
                 "parent path must be rejected");
-            Check((await RequestAsync(invite.Port, pin, new { operation = "privacy-test", key })).GetProperty("state").GetString() == "trial",
+            Check((await Request(new { operation = "privacy-test" })).GetProperty("state").GetString() == "trial",
                 "privacy preview is authorized");
-            Check((await RequestAsync(invite.Port, pin, new { operation = "privacy-off", key })).GetProperty("state").GetString() == "off",
+            Check((await Request(new { operation = "privacy-off" })).GetProperty("state").GetString() == "off",
                 "privacy recovery is reachable");
 
             byte[] payload = [1, 3, 4, 9];
             string sha256 = Convert.ToHexString(SHA256.HashData(payload));
             const string target = "测试.txt";
             using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
-            using (var connection = await ConnectAsync(invite.Port, pin, deadline.Token))
+            using (var connection = await ConnectAsync(port, pin, clientCertificate, deadline.Token))
             {
-                await WriteAsync(connection, new { operation = "upload", key, name = target, size = payload.Length, sha256 }, deadline.Token);
+                await WriteAsync(connection, new { operation = "upload", name = target, size = payload.Length, sha256 }, deadline.Token);
                 Check(IsOk(await ReadAsync(connection, deadline.Token)), "upload permission");
                 await connection.WriteAsync(payload, deadline.Token);
                 Check(IsOk(await ReadAsync(connection, deadline.Token)), "upload completion");
             }
-            Check(!IsOk(await RequestAsync(invite.Port, pin, new { operation = "upload", key, name = target, size = payload.Length, sha256 })),
+            Check(!IsOk(await Request(new { operation = "upload", name = target, size = payload.Length, sha256 })),
                 "duplicate upload cannot overwrite");
             using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
-            using (var connection = await ConnectAsync(invite.Port, pin, deadline.Token))
+            using (var connection = await ConnectAsync(port, pin, clientCertificate, deadline.Token))
             {
-                await WriteAsync(connection, new { operation = "download", key, name = target }, deadline.Token);
+                await WriteAsync(connection, new { operation = "download", name = target }, deadline.Token);
                 var metadata = await ReadAsync(connection, deadline.Token);
                 Check(IsOk(metadata) && metadata.GetProperty("sha256").GetString() == sha256, "download metadata");
                 byte[] received = new byte[metadata.GetProperty("size").GetInt32()];
@@ -63,17 +68,40 @@ internal static class DeviceToolsTests
             }
             try
             {
-                _ = await RequestAsync(invite.Port, new string('A', 64), new { operation = "status", key });
+                _ = await RequestAsync(port, new string('A', 64), clientCertificate, new { operation = "status" });
                 throw new Exception("Accepted a wrong TLS certificate pin");
             }
             catch (AuthenticationException) { }
         }
         finally
         {
-            foreach (FileInfo file in folder.GetFiles()) file.Delete();
-            folder.Delete();
+            folder.Delete(recursive: true);
         }
-        Console.WriteLine("PASS paired device tools over pinned loopback TLS, upload/download, replay and path rejection, privacy control dispatch.");
+        Console.WriteLine("PASS Sunshine pairing reuse, disabled/missing/unpaired client rejection, upload/download, host pinning and privacy dispatch.");
+    }
+
+    private static X509Certificate2 CreateCertificate(string name)
+    {
+        using RSA rsa = RSA.Create(2048);
+        var request = new CertificateRequest($"CN={name}", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+        return new X509Certificate2(issued.Export(X509ContentType.Pfx), (string?)null, X509KeyStorageFlags.UserKeySet);
+    }
+
+    private static void WritePairingState(string path, X509Certificate2 certificate, string enabled) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(new
+        {
+            root = new { named_devices = new[] { new { cert = certificate.ExportCertificatePem(), enabled } } }
+        }));
+
+    private static async Task CheckRejectedAsync(int port, string pin, X509Certificate2? certificate)
+    {
+        try
+        {
+            _ = await RequestAsync(port, pin, certificate, new { operation = "list" });
+            throw new Exception("An unpaired or disabled client could use device tools.");
+        }
+        catch (Exception e) when (e is IOException or AuthenticationException) { }
     }
 
     private static bool IsOk(JsonElement response) => response.GetProperty("ok").GetBoolean();
@@ -82,15 +110,15 @@ internal static class DeviceToolsTests
         if (!ok) throw new Exception($"Device tools: {action}");
     }
 
-    private static async Task<JsonElement> RequestAsync(int port, string pin, object request)
+    private static async Task<JsonElement> RequestAsync(int port, string pin, X509Certificate2? certificate, object request)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-        using var stream = await ConnectAsync(port, pin, timeout.Token);
+        using var stream = await ConnectAsync(port, pin, certificate, timeout.Token);
         await WriteAsync(stream, request, timeout.Token);
         return await ReadAsync(stream, timeout.Token);
     }
 
-    private static async Task<SslStream> ConnectAsync(int port, string pin, CancellationToken token)
+    private static async Task<SslStream> ConnectAsync(int port, string pin, X509Certificate2? certificate, CancellationToken token)
     {
         var client = new TcpClient();
         try
@@ -100,7 +128,12 @@ internal static class DeviceToolsTests
                 Convert.ToHexString(SHA256.HashData(cert.GetRawCertData())) == pin);
             try
             {
-                await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost" }, token);
+                await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = "localhost",
+                    LocalCertificateSelectionCallback = (_, _, _, _, _) => certificate!,
+                    ClientCertificates = certificate == null ? null : new X509CertificateCollection { certificate }
+                }, token);
                 return stream;
             }
             catch { stream.Dispose(); throw; }

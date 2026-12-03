@@ -9,12 +9,10 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.ContextThemeWrapper;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.google.zxing.integration.android.IntentIntegrator;
 import com.limelight.R;
 import com.limelight.utils.UiHelper;
 
@@ -32,14 +30,15 @@ import java.util.concurrent.Executors;
 
 public final class DeviceToolsActivity extends Activity {
     public static final String HOST = "device-tools-host";
+    public static final String ADDRESS = "device-tools-address";
     private static final int PICK_FILE = 41;
     private static final int SAVE_FILE = 42;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<Button> actions = new ArrayList<>();
     private DeviceToolsClient active;
     private String uuid;
+    private String address;
     private TextView status;
-    private Button upload, download;
     private File pendingDownload;
     private boolean busy;
 
@@ -50,7 +49,8 @@ public final class DeviceToolsActivity extends Activity {
         super.onCreate(state);
         UiHelper.setLocale(this);
         uuid = getIntent().getStringExtra(HOST);
-        if (uuid == null || uuid.isEmpty()) { finish(); return; }
+        address = getIntent().getStringExtra(ADDRESS);
+        if (uuid == null || address == null) { finish(); return; }
         if (state != null) {
             String staged = state.getString("download");
             if (staged != null && staged.matches("nnyc-download-[0-9]+[.]part"))
@@ -71,12 +71,8 @@ public final class DeviceToolsActivity extends Activity {
         status.setPadding(0, padding / 2, 0, padding / 2);
         root.addView(status);
 
-        addButton(root, R.string.nnyc_tools_scan, () -> new IntentIntegrator(this)
-                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setOrientationLocked(false)
-                .setBeepEnabled(false).setPrompt(getString(R.string.nnyc_tools_scan)).initiateScan());
-        addButton(root, R.string.nnyc_tools_paste, this::pasteInvite);
-        upload = addButton(root, R.string.nnyc_tools_upload, () -> pickFile(Intent.ACTION_OPEN_DOCUMENT, PICK_FILE, null));
-        download = addButton(root, R.string.nnyc_tools_download, this::listFiles);
+        addButton(root, R.string.nnyc_tools_upload, () -> pickFile(Intent.ACTION_OPEN_DOCUMENT, PICK_FILE, null));
+        addButton(root, R.string.nnyc_tools_download, this::listFiles);
         addButton(root, R.string.nnyc_settings_back, this::finish);
         var scroll = new ScrollView(this);
         scroll.addView(root);
@@ -84,10 +80,10 @@ public final class DeviceToolsActivity extends Activity {
         UiHelper.notifyNewRootView(this);
         UiHelper.styleDeviceBars(this);
         updateButtons();
-        status.setText(DeviceToolsClient.load(this, uuid) == null ? R.string.nnyc_tools_authorize_hint : R.string.nnyc_tools_folder_hint);
+        status.setText(R.string.nnyc_tools_folder_hint);
     }
 
-    private Button addButton(LinearLayout root, int label, Runnable action) {
+    private void addButton(LinearLayout root, int label, Runnable action) {
         var button = new Button(new ContextThemeWrapper(this, R.style.NnycHomeButton));
         button.setText(label);
         button.setOnClickListener(view -> {
@@ -98,32 +94,11 @@ public final class DeviceToolsActivity extends Activity {
         });
         root.addView(button, new LinearLayout.LayoutParams(-1, -2));
         actions.add(button);
-        return button;
-    }
-
-    private void pasteInvite() {
-        var input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint(R.string.nnyc_tools_paste);
-        new AlertDialog.Builder(this, R.style.NnycPickerTheme).setTitle(R.string.nnyc_tools_paste).setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> claim(input.getText().toString())).show();
-    }
-
-    private void claim(String invite) {
-        try {
-            DeviceToolsClient client = DeviceToolsClient.fromInvite(invite);
-            run(client, () -> { client.claim(getApplicationContext(), uuid); return null; },
-                    unused -> status.setText(R.string.nnyc_tools_folder_hint));
-        } catch (IOException e) { status.setText(R.string.nnyc_tools_invalid); }
     }
 
     private void updateButtons() {
-        boolean authorized = DeviceToolsClient.load(this, uuid) != null;
         for (Button button : actions) button.setEnabled(!busy);
         if (busy) actions.get(actions.size() - 1).setEnabled(true);
-        upload.setEnabled(!busy && authorized);
-        download.setEnabled(!busy && authorized);
     }
 
     private <T> void run(DeviceToolsClient client, Work<T> work, Done<T> done) {
@@ -171,8 +146,7 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private void listFiles() {
-        DeviceToolsClient client = DeviceToolsClient.load(this, uuid);
-        if (client == null) return;
+        var client = new DeviceToolsClient(this, uuid, address);
         run(client, () -> {
             JSONArray items = client.command("list").getJSONArray("files");
             String[] names = new String[items.length()];
@@ -186,8 +160,7 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private void downloadFile(String name) {
-        DeviceToolsClient client = DeviceToolsClient.load(this, uuid);
-        if (client == null) return;
+        var client = new DeviceToolsClient(this, uuid, address);
         run(client, () -> {
             File staged = File.createTempFile("nnyc-download-", ".part", getCacheDir());
             try { client.download(name, staged); return staged; }
@@ -206,11 +179,6 @@ public final class DeviceToolsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        var scanned = IntentIntegrator.parseActivityResult(request, result, data);
-        if (scanned != null) {
-            if (scanned.getContents() != null) claim(scanned.getContents());
-            return;
-        }
         if (result != RESULT_OK || data == null || data.getData() == null) {
             if (request == SAVE_FILE) discardPendingDownload();
             return;
@@ -230,8 +198,7 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private void uploadFile(Uri uri) {
-        DeviceToolsClient client = DeviceToolsClient.load(this, uuid);
-        if (client == null) return;
+        var client = new DeviceToolsClient(this, uuid, address);
         run(client, () -> {
             String name;
             try (Cursor row = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {

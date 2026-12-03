@@ -1,6 +1,9 @@
 package com.limelight.devicetools;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.limelight.binding.crypto.AndroidCryptoProvider;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -8,88 +11,44 @@ import org.json.JSONObject;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.security.Principal;
+import java.security.PrivateKey;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Locale;
 
+import javax.net.ssl.KeyManager;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
+import javax.net.ssl.X509KeyManager;
 
 public final class DeviceToolsClient implements AutoCloseable {
     static final long MAX_FILE = 256L * 1024 * 1024;
     private static final int MAX_FRAME = 64 * 1024;
-    private static final String STORE = "nnyc-device-tools";
+    private static final String STORE = "nnyc-device-tools-hosts";
+    private static final int PORT = 48091;
 
     private final String address;
-    private final int port;
-    private final String pin;
-    private final String invite;
-    private final String key;
+    private final String uuid;
+    private final SharedPreferences hosts;
+    private final AndroidCryptoProvider crypto;
     private volatile Socket active;
     private volatile boolean cancelled;
 
-    private DeviceToolsClient(String address, int port, String pin, String invite, String key) {
+    public DeviceToolsClient(Context context, String uuid, String address) {
         this.address = address;
-        this.port = port;
-        this.pin = pin;
-        this.invite = invite;
-        this.key = key;
-    }
-
-    static DeviceToolsClient fromInvite(String text) throws IOException {
-        try {
-            if (text == null || text.length() > 400) throw new IllegalArgumentException();
-            URI uri = URI.create(text.trim());
-            String host = uri.getHost();
-            if (host != null && host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
-            if (!"nnyc-tools".equals(uri.getScheme()) || !"/v1".equals(uri.getPath()) ||
-                    host == null || !host.matches("[0-9a-fA-F:.]+") || uri.getPort() < 1 || uri.getPort() > 65535 ||
-                    uri.getUserInfo() != null || uri.getFragment() != null || uri.getRawQuery() == null)
-                throw new IllegalArgumentException();
-            String[] parts = uri.getRawQuery().split("&", -1);
-            if (parts.length != 2 || !parts[0].matches("pin=[0-9a-fA-F]{64}") ||
-                    !parts[1].matches("invite=[0-9a-fA-F]{64}")) throw new IllegalArgumentException();
-            return new DeviceToolsClient(host, uri.getPort(), parts[0].substring(4), text.trim(), parts[1].substring(7));
-        } catch (IllegalArgumentException e) {
-            throw new IOException("Invalid nnyc device tools invitation.");
-        }
-    }
-
-    public static DeviceToolsClient load(Context context, String uuid) {
-        if (uuid == null) return null;
-        try {
-            String value = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(uuid, null);
-            if (value == null) return null;
-            JSONObject saved = new JSONObject(value);
-            String host = saved.getString("address");
-            String pin = saved.getString("pin");
-            String key = saved.getString("key");
-            int port = saved.getInt("port");
-            if (!host.matches("[0-9a-fA-F:.]+") || !pin.matches("[0-9a-fA-F]{64}")
-                    || !key.matches("[0-9a-fA-F]{64}") || port < 1 || port > 65535) return null;
-            return new DeviceToolsClient(host, port, pin, null, key);
-        } catch (JSONException e) {
-            return null;
-        }
+        this.uuid = uuid;
+        this.hosts = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
+        this.crypto = new AndroidCryptoProvider(context.getApplicationContext());
     }
 
     public static void forget(Context context, String uuid) {
         if (uuid != null) context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(uuid).apply();
-    }
-
-    void claim(Context context, String uuid) throws Exception {
-        if (invite == null) throw new IOException("A new invitation is required.");
-        String granted = command("pair").getString("key");
-        if (!granted.matches("[0-9a-fA-F]{64}")) throw new IOException("Invalid authorization response.");
-        JSONObject saved = new JSONObject().put("address", address).put("port", port).put("pin", pin).put("key", granted);
-        if (!context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().putString(uuid, saved.toString()).commit())
-            throw new IOException("Could not save device authorization.");
     }
 
     public JSONObject command(String operation) throws Exception {
@@ -158,12 +117,20 @@ public final class DeviceToolsClient implements AutoCloseable {
     }
 
     private JSONObject request(String op) throws JSONException {
-        return new JSONObject().put("operation", op).put("key", key);
+        return new JSONObject().put("operation", op);
     }
 
     private SSLSocket connect() throws GeneralSecurityException, IOException {
         SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, new TrustManager[] {new X509TrustManager() {
+        X509KeyManager keyManager = new X509KeyManager() {
+            @Override public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return "Limelight-RSA"; }
+            @Override public String chooseServerAlias(String type, Principal[] issuers, Socket socket) { return null; }
+            @Override public X509Certificate[] getCertificateChain(String alias) { return new X509Certificate[]{crypto.getClientCertificate()}; }
+            @Override public String[] getClientAliases(String type, Principal[] issuers) { return null; }
+            @Override public PrivateKey getPrivateKey(String alias) { return crypto.getClientPrivateKey(); }
+            @Override public String[] getServerAliases(String type, Principal[] issuers) { return null; }
+        };
+        context.init(new KeyManager[]{keyManager}, new TrustManager[] {new X509TrustManager() {
             @Override public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException {
                 throw new CertificateException("Client certificates are not used.");
             }
@@ -171,8 +138,9 @@ public final class DeviceToolsClient implements AutoCloseable {
                 if (chain == null || chain.length == 0) throw new CertificateException("Missing host certificate.");
                 chain[0].checkValidity();
                 try {
-                    String hash = hex(MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded()));
-                    if (!pin.equalsIgnoreCase(hash)) throw new CertificateException("Host fingerprint changed. Scan again.");
+                    String pin = hosts.getString(uuid, null);
+                    if (pin != null && !pin.equals(fingerprint(chain[0])))
+                        throw new CertificateException("Device tools host certificate changed.");
                 } catch (GeneralSecurityException e) { throw new CertificateException(e); }
             }
             @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
@@ -181,14 +149,24 @@ public final class DeviceToolsClient implements AutoCloseable {
         active = socket;
         try {
             if (cancelled) throw new InterruptedIOException();
-            socket.connect(new InetSocketAddress(address, port), 5000);
+            socket.connect(new InetSocketAddress(address, PORT), 5000);
             socket.setSoTimeout(15000);
             socket.startHandshake();
+            String hash = fingerprint((X509Certificate) socket.getSession().getPeerCertificates()[0]);
+            synchronized (DeviceToolsClient.class) {
+                String pin = hosts.getString(uuid, null);
+                if (pin == null) hosts.edit().putString(uuid, hash).apply();
+                else if (!pin.equals(hash)) throw new CertificateException("Device tools host certificate changed.");
+            }
             return socket;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
             socket.close();
             throw e;
         }
+    }
+
+    private static String fingerprint(X509Certificate certificate) throws GeneralSecurityException {
+        return hex(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
     }
 
     private static void writeFrame(DataOutputStream out, JSONObject data) throws IOException {

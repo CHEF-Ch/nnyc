@@ -127,20 +127,23 @@ internal sealed class HostWindow : Form
         var tools = new Button { Text = "Pad 设备工具", AutoSize = true };
         actions.Controls.AddRange([copy, manualPairing, forget, tools]);
         DeviceToolsWindow? toolWindow = null;
+        DeviceToolsWindow? GetDeviceTools()
+        {
+            if (toolWindow is { IsDisposed: false }) return toolWindow;
+            if (addresses.SelectedItem is not AddressOption selected) return null;
+            toolWindow = new DeviceToolsWindow(selected.Address);
+            AddOwnedForm(toolWindow);
+            return toolWindow;
+        }
         tools.Click += (_, _) =>
         {
-            if (toolWindow is { IsDisposed: false })
-            {
-                DesktopWindowLifetime.BringBack(toolWindow);
-                return;
-            }
-            if (addresses.SelectedItem is not AddressOption selected)
+            var window = GetDeviceTools();
+            if (window == null)
             {
                 hostStatus.Text = "请先选择 Pad 可访问的主机地址。";
                 return;
             }
-            toolWindow = new DeviceToolsWindow(selected.Address);
-            toolWindow.Show(this);
+            DesktopWindowLifetime.BringBack(window);
         };
         layout.Controls.Add(heading, 0, 0);
         layout.Controls.Add(hostStatus, 0, 1);
@@ -202,7 +205,11 @@ internal sealed class HostWindow : Form
         AcceptButton = pairing;
         FormClosed += (_, _) => closed.Cancel();
         code.Visible = copy.Visible = false;
-        Shown += async (_, _) => await RefreshAddressesAsync();
+        Shown += async (_, _) =>
+        {
+            await RefreshAddressesAsync();
+            if (!IsDisposed) _ = GetDeviceTools();
+        };
     }
 
     private async Task OpenPairingAsync(IPAddress? address)

@@ -855,8 +855,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return true;
 
             case DEVICE_TOOLS_ID:
+                if (computer.details.activeAddress == null || computer.details.serverCert == null) {
+                    Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
+                    return true;
+                }
                 startActivity(new Intent(this, DeviceToolsActivity.class)
-                        .putExtra(DeviceToolsActivity.HOST, computer.details.uuid));
+                        .putExtra(DeviceToolsActivity.HOST, computer.details.uuid)
+                        .putExtra(DeviceToolsActivity.ADDRESS, computer.details.activeAddress.address));
                 return true;
 
             case OPEN_DESKTOP_ID:

@@ -1814,11 +1814,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void openPrivacyTools() {
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        try (var authorization = DeviceToolsClient.load(this, uuid)) {
-            if (authorization == null) {
-                Toast.makeText(this, R.string.nnyc_tools_privacy_needs_auth, Toast.LENGTH_LONG).show();
-                return;
-            }
+        String address = getIntent().getStringExtra(EXTRA_HOST);
+        if (uuid == null || address == null || !getIntent().hasExtra(EXTRA_SERVER_CERT)) {
+            Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
+            return;
         }
         new android.app.AlertDialog.Builder(this, R.style.NnycPickerTheme)
                 .setTitle(R.string.nnyc_tools_privacy)
@@ -1828,8 +1827,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     String operation = new String[]{"privacy-test", "privacy-keep", "privacy-off"}[item];
                     if (item != 2) sessionPrivacyRequested = true;
                     new Thread(() -> {
-                        try (var client = DeviceToolsClient.load(this, uuid)) {
-                            if (client == null) return;
+                        try (var client = new DeviceToolsClient(this, uuid, address)) {
                             String value = client.command(operation).getString("state");
                             if ("off".equals(value)) sessionPrivacyRequested = false;
                             if (!connected && !value.equals("off")) {
@@ -1855,9 +1853,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (!sessionPrivacyRequested) return;
         sessionPrivacyRequested = false;
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
+        String address = getIntent().getStringExtra(EXTRA_HOST);
+        if (uuid == null || address == null) return;
         new Thread(() -> {
-            try (var client = DeviceToolsClient.load(getApplicationContext(), uuid)) {
-                if (client != null) client.command("privacy-off");
+            try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
+                client.command("privacy-off");
             } catch (Exception ignored) {
                 // The host expires its own privacy lease if the controller is unreachable.
             }

@@ -1,23 +1,19 @@
 <resources>
     <string name="nnyc_device_tools">Device tools</string>
-    <string name="nnyc_tools_scan">Scan the PC’s tools code</string>
-    <string name="nnyc_tools_paste">Paste a tools code</string>
     <string name="nnyc_tools_upload">Send a file to the PC</string>
     <string name="nnyc_tools_download">Download from the PC</string>
-    <string name="nnyc_tools_authorize_hint">Open Device tools on the PC and choose a dedicated shared folder. Scan its authorization code here.</string>
     <string name="nnyc_tools_folder_hint">You can upload a new file or download files from the PC’s chosen folder. Files are limited to 256 MB each.</string>
     <string name="nnyc_tools_working">Working…</string>
-    <string name="nnyc_tools_invalid">This is not a valid device tools code.</string>
     <string name="nnyc_tools_failed">Device tools failed. %1$s</string>
     <string name="nnyc_tools_empty">No downloadable files in the shared folder.</string>
     <string name="nnyc_tools_choose_save">File verified. Choose where to save it.</string>
     <string name="nnyc_tools_completed">File transfer complete.</string>
-    <string name="nnyc_tools_action_unavailable">Android could not open the scanner or file picker.</string>
+    <string name="nnyc_tools_action_unavailable">Android could not open the file picker.</string>
     <string name="nnyc_tools_privacy">Privacy screen preview</string>
     <string name="nnyc_tools_privacy_test">Try for 20 seconds</string>
     <string name="nnyc_tools_privacy_keep">Picture and input work · keep for 15 minutes</string>
     <string name="nnyc_tools_privacy_off">Turn off the privacy screen</string>
-    <string name="nnyc_tools_privacy_needs_auth">Authorize Device tools from this device’s menu before streaming.</string>
+    <string name="nnyc_tools_host_unavailable">Connect to a paired PC to use Device tools.</string>
     <string name="nnyc_tools_privacy_trial_status">Check the picture and input. If both work, reopen Privacy screen to keep it on.</string>
     <string name="nnyc_tools_privacy_on_status">Privacy screen enabled. Ctrl+Alt+P on the PC restores the display.</string>
 </resources>

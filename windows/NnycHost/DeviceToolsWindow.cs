@@ -6,23 +6,23 @@ internal sealed class DeviceToolsWindow : Form
 {
     private readonly IPAddress address;
     private readonly PrivacyCurtain curtain;
-    private readonly StatusLabel status = new() { Text = "选择一个专用共享目录。获准设备可下载该目录顶层文件，也可上传新文件。" };
-    private readonly QrPicture qr = new() { Dock = DockStyle.Fill, BackColor = Color.White };
-    private readonly Button start = new() { Text = "选择目录并启用", AutoSize = true };
-    private readonly Button copy = new() { Text = "复制授权码", AutoSize = true, Enabled = false };
-    private readonly Button stop = new() { Text = "停止共享并撤销", AutoSize = true, Enabled = false };
+    private readonly StatusLabel status = new();
+    private readonly Button start = new() { Text = "启用设备工具", AutoSize = true };
+    private readonly Button choose = new() { Text = "更换共享文件夹", AutoSize = true };
+    private readonly Button stop = new() { Text = "暂停设备工具", AutoSize = true, Enabled = false };
     private readonly System.Windows.Forms.Timer tick = new() { Interval = 500 };
     private DeviceToolsServer? server;
+    private string folder = Path.Combine(AppContext.BaseDirectory, "shared");
 
     internal DeviceToolsWindow(IPAddress address)
     {
         this.address = address;
         curtain = new PrivacyCurtain(this);
-        Text = "nnyc · Pad 设备工具授权";
+        Text = "nnyc · 设备工具";
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        WindowSizing.UseLogicalClientSize(this, new Size(560, 510), new Size(480, 405));
+        WindowSizing.UseLogicalClientSize(this, new Size(560, 220), new Size(480, 190));
         StartPosition = FormStartPosition.CenterParent;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(18) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -30,34 +30,26 @@ internal sealed class DeviceToolsWindow : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        actions.Controls.AddRange([start, copy, stop]);
+        actions.Controls.AddRange([start, choose, stop]);
         layout.Controls.Add(status, 0, 0);
-        layout.Controls.Add(qr, 0, 1);
         layout.Controls.Add(actions, 0, 2);
         Controls.Add(layout);
         WindowTheme.Apply(this, start);
         start.Click += (_, _) => EnableTools();
-        stop.Click += (_, _) => StopTools("已停止共享并撤销 Pad 授权。");
-        copy.Click += (_, _) =>
+        choose.Click += (_, _) => ChooseFolder();
+        stop.Click += (_, _) => StopTools("已暂停设备工具。");
+        tick.Tick += (_, _) => curtain.CheckLease();
+        FormClosing += (_, e) =>
         {
-            if (server?.HasInvite != true) return;
-            try { Clipboard.SetText(server.Invitation); }
-            catch (System.Runtime.InteropServices.ExternalException) { status.Text = "剪贴板忙，请直接扫码。"; }
+            if (e.CloseReason != CloseReason.UserClosing) return;
+            e.Cancel = true;
+            Hide();
         };
-        tick.Tick += (_, _) =>
-        {
-            curtain.CheckLease();
-            if (server == null || server.HasInvite) return;
-            ClearQr();
-            if (server.HasClient)
-                status.Text = "Pad 已授权。它可以在「设备工具」操作。关闭本窗口会撤销授权。";
-            else StopTools("授权码已过期，请重新启用。");
-        };
+        EnableTools();
     }
 
-    private void EnableTools()
+    private void ChooseFolder()
     {
-        if (server != null) return;
         using var dialog = new FolderBrowserDialog { Description = "选择只用于 nnyc 文件交换的目录", UseDescriptionForTitle = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         string path = dialog.SelectedPath;
@@ -66,14 +58,28 @@ internal sealed class DeviceToolsWindow : Form
             status.Text = "请选一个专用文件夹。";
             return;
         }
+        StopTools("");
+        folder = path;
+        EnableTools();
+    }
+
+    private void EnableTools()
+    {
+        if (server != null) return;
         try
         {
-            server = new DeviceToolsServer(address, path, DispatchPrivacyAsync);
-            using var png = new MemoryStream(HostCode.Render(server.Invitation, 1));
-            using var image = Image.FromStream(png);
-            qr.Image = new Bitmap(image);
-            status.Text = "在 Pad 的设备菜单打开「设备工具」扫码。授权码五分钟内有效，仅可用一次。";
-            copy.Enabled = stop.Enabled = true;
+            string statePath = DeviceToolsIdentity.SunshineStatePath();
+            Directory.CreateDirectory(folder);
+            _ = Handle;
+            var certificate = DeviceToolsIdentity.LoadHostCertificate();
+            try
+            {
+                server = new DeviceToolsServer(address, folder, DispatchPrivacyAsync,
+                    certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer));
+            }
+            catch { certificate.Dispose(); throw; }
+            status.Text = $"已配对的设备可直接使用隐私屏和文件传输。\r\n共享文件夹：{folder}";
+            stop.Enabled = true;
             start.Enabled = false;
             tick.Start();
         }
@@ -96,14 +102,6 @@ internal sealed class DeviceToolsWindow : Form
         return completion.Task.WaitAsync(token);
     }
 
-    private void ClearQr()
-    {
-        copy.Enabled = false;
-        var image = qr.Image;
-        qr.Image = null;
-        image?.Dispose();
-    }
-
     private void StopTools(string message)
     {
         tick.Stop();
@@ -111,7 +109,6 @@ internal sealed class DeviceToolsWindow : Form
         server = null;
         oldServer?.Dispose();
         curtain.Dispose();
-        ClearQr();
         stop.Enabled = false;
         start.Enabled = true;
         status.Text = message;

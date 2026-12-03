@@ -17,44 +17,28 @@ internal sealed class DeviceToolsServer : IDisposable
     private readonly X509Certificate2 certificate;
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim slots = new(4);
-    private readonly object authorizationLock = new();
     private readonly string folder;
     private readonly Func<string, CancellationToken, Task<string>> privacy;
-    private readonly DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(5);
-    private byte[]? inviteKey = RandomNumberGenerator.GetBytes(32);
-    private byte[]? clientKey;
+    private readonly Func<X509Certificate, bool> isPairedClient;
     private bool disposed;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private sealed record Request(string? Operation, string? Key, string? Name, long Size, string? Sha256);
+    private sealed record Request(string? Operation, string? Name, long Size, string? Sha256);
 
-    internal string Invitation { get; }
-    internal bool HasInvite
-    {
-        get { lock (authorizationLock) return inviteKey != null && DateTimeOffset.UtcNow < expires; }
-    }
-    internal bool HasClient
-    {
-        get { lock (authorizationLock) return clientKey != null; }
-    }
+    internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
     internal DeviceToolsServer(IPAddress address, string folder, Func<string, CancellationToken, Task<string>> privacy,
-        int port = DefaultPort)
+        X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort)
     {
         var directory = new DirectoryInfo(Path.GetFullPath(folder));
         if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("请选择本机已存在的普通目录。");
         this.folder = directory.FullName;
         this.privacy = privacy;
+        this.certificate = certificate;
+        this.isPairedClient = isPairedClient;
         listener = new TcpListener(address, port);
-        using RSA rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=nnyc Device Tools", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(2));
-        certificate = new X509Certificate2(issued.Export(X509ContentType.Pfx), (string?)null, X509KeyStorageFlags.UserKeySet);
         try { listener.Start(8); }
-        catch { certificate.Dispose(); lifetime.Dispose(); slots.Dispose(); throw; }
-        var endpoint = (IPEndPoint)listener.LocalEndpoint;
-        string pin = Convert.ToHexString(certificate.GetCertHash(HashAlgorithmName.SHA256));
-        Invitation = $"nnyc-tools://{endpoint}/v1?pin={pin}&invite={Convert.ToHexString(inviteKey)}";
+        catch { lifetime.Dispose(); slots.Dispose(); throw; }
         _ = AcceptAsync(lifetime.Token);
     }
 
@@ -85,19 +69,14 @@ internal sealed class DeviceToolsServer : IDisposable
                 await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
                 {
                     ServerCertificate = certificate,
+                    ClientCertificateRequired = true,
+                    AllowTlsResume = false,
+                    RemoteCertificateValidationCallback = (_, peer, _, _) => peer != null && isPairedClient(peer),
                     EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
                 }, token);
                 try
                 {
                     Request request = await ReadRequestAsync(stream, token);
-                    if (request.Operation == "pair")
-                    {
-                        string? key = Claim(request.Key);
-                        if (key == null) throw new InvalidDataException("授权码已使用、过期或无效。");
-                        await WriteAsync(stream, new { ok = true, key }, token);
-                        return;
-                    }
-                    if (!IsAuthorized(request.Key)) throw new UnauthorizedAccessException("设备工具授权已失效，请重新扫码。");
                     if (request.Operation is "upload" or "download") deadline.CancelAfter(TimeSpan.FromMinutes(8));
                     await ExecuteAsync(stream, request, token);
                 }
@@ -113,30 +92,6 @@ internal sealed class DeviceToolsServer : IDisposable
                 OperationCanceledException or ObjectDisposedException or System.Security.Cryptography.CryptographicException) { }
             finally { slots.Release(); }
         }
-    }
-
-    private string? Claim(string? presented)
-    {
-        lock (authorizationLock)
-        {
-            if (DateTimeOffset.UtcNow >= expires || !Matches(inviteKey, presented)) return null;
-            CryptographicOperations.ZeroMemory(inviteKey!);
-            inviteKey = null;
-            clientKey = RandomNumberGenerator.GetBytes(32);
-            return Convert.ToHexString(clientKey);
-        }
-    }
-
-    private bool IsAuthorized(string? key)
-    {
-        lock (authorizationLock) return Matches(clientKey, key);
-    }
-
-    private static bool Matches(byte[]? expected, string? value)
-    {
-        if (expected == null || value?.Length != 64) return false;
-        try { return CryptographicOperations.FixedTimeEquals(expected, Convert.FromHexString(value)); }
-        catch (FormatException) { return false; }
     }
 
     private async Task ExecuteAsync(SslStream stream, Request request, CancellationToken token)
@@ -218,14 +173,8 @@ internal sealed class DeviceToolsServer : IDisposable
 
     public void Dispose()
     {
-        lock (authorizationLock)
-        {
-            if (disposed) return;
-            disposed = true;
-            if (inviteKey != null) CryptographicOperations.ZeroMemory(inviteKey);
-            if (clientKey != null) CryptographicOperations.ZeroMemory(clientKey);
-            inviteKey = clientKey = null;
-        }
+        if (disposed) return;
+        disposed = true;
         lifetime.Cancel();
         listener.Stop();
         certificate.Dispose();
