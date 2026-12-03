@@ -16,6 +16,8 @@ try {
         'tests/touch/NativeTouchContactsTest.java'
         'tests/network/Ipv4SubnetTest.java'
         'tests/desktop/SessionLaunchActionTest.java'
+        "$src/preferences/VideoQualityFallback.java"
+        'tests/desktop/VideoQualityFallbackTest.java'
         "$src/preferences/HostCode.java"
         "$src/preferences/AssistedPairingCode.java"
         'tests/desktop/AssistedPairingCodeTest.java'
@@ -25,7 +27,8 @@ try {
     & $javac -encoding UTF-8 -d $classes @files
     if ($LASTEXITCODE) { throw 'Java test compilation failed' }
     foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.preferences.Ipv4SubnetTest',
-            'com.limelight.nvstream.SessionLaunchActionTest', 'PointerReleaseTest', 'AssistedPairingCodeTest')) {
+            'com.limelight.nvstream.SessionLaunchActionTest', 'com.limelight.preferences.VideoQualityFallbackTest',
+            'PointerReleaseTest', 'AssistedPairingCodeTest')) {
         & $java -cp $classes $suite
         if ($LASTEXITCODE) { throw "$suite failed" }
     }

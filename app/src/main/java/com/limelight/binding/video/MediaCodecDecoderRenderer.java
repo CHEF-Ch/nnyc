@@ -674,6 +674,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return 0;
     }
 
+    private volatile boolean initialConfigurationFailed;
+
+    public boolean didInitialConfigurationFail() {
+        return initialConfigurationFailed;
+    }
+
     @Override
     public int setup(int format, int width, int height, int redrawRate) {
         this.initialWidth = width;
@@ -681,7 +687,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.videoFormat = format;
         this.refreshRate = redrawRate;
 
-        return initializeDecoder(false);
+        int result = initializeDecoder(false);
+        initialConfigurationFailed = result == -5;
+        return result;
     }
 
     // All threads that interact with the MediaCodec instance must call this function regularly!

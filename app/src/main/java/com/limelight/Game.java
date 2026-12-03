@@ -170,6 +170,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView performanceOverlayView;
     private View sessionTools;
     private PopupWindow sessionMenu;
+    private boolean pendingKeyboard;
+    private int nextQualityIndex = -1;
+    private static final String EXTRA_QUALITY_INDEX = "NnycQualityIndex";
+    private static final String EXTRA_QUALITY_ATTEMPTS = "NnycQualityAttempts";
+    private static final int MAX_QUALITY_RETRIES = 4;
     private int sessionPageId = R.id.nnyc_page_input;
     private boolean sessionInForeground;
 
@@ -246,7 +251,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         prefConfig = PreferenceConfiguration.readPreferences(this);
         GlPreferences glPrefs = GlPreferences.forDecoder(this);
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
-        HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig);
+        nextQualityIndex = HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig,
+                getIntent().getIntExtra(EXTRA_QUALITY_INDEX, 0));
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         // Enter landscape unless we're on a square screen
@@ -775,7 +781,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // With Android native pointer capture, capture is lost when focus is lost,
         // so it must be requested again when focus is regained.
-        inputCaptureProvider.onWindowFocusChanged(hasFocus);
+        if (inputCaptureProvider != null) inputCaptureProvider.onWindowFocusChanged(hasFocus);
+        if (hasFocus && pendingKeyboard && streamView != null) streamView.post(this::showPendingKeyboard);
     }
 
     private boolean isRefreshRateEqualMatch(float refreshRate) {
@@ -1534,9 +1541,45 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void toggleKeyboard() {
-        LimeLog.info("Toggling keyboard overlay");
-        InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        inputManager.toggleSoftInput(0, 0);
+        if (!connected) return;
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(streamView);
+        if (insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) {
+            pendingKeyboard = false;
+            InputMethodManager input = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            input.hideSoftInputFromWindow(streamView.getWindowToken(), 0);
+        } else {
+            pendingKeyboard = true;
+            streamView.post(this::showPendingKeyboard);
+        }
+    }
+
+    private void showPendingKeyboard() {
+        if (!pendingKeyboard || !connected || !hasWindowFocus()) return;
+        pendingKeyboard = false;
+        streamView.requestFocus();
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), streamView)
+                .show(androidx.core.view.WindowInsetsCompat.Type.ime());
+    }
+
+    @Override
+    public void handleImeText(String text) {
+        if (!connected) return;
+        int start = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character != '\n' && character != '\r' && character != '\t') continue;
+            if (start != index) conn.sendUtf8Text(text.substring(start, index));
+            if (character != '\r' || index + 1 == text.length() || text.charAt(index + 1) != '\n') {
+                handleImeKey(character == '\t' ? KeyEvent.KEYCODE_TAB : KeyEvent.KEYCODE_ENTER);
+            }
+            start = index + 1;
+        }
+        if (start < text.length()) conn.sendUtf8Text(text.substring(start));
+    }
+
+    @Override
+    public void handleImeKey(int keyCode) {
+        sendSessionShortcut(keyCode, (byte) 0);
     }
 
     private void cancelNativeTouch() {
@@ -1709,7 +1752,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             touch.setSelected(fingerMode == FingerMode.NATIVE_TOUCH);
         };
         trackpad.setOnClickListener(v -> { setTouchMode(FingerMode.TRACKPAD); updateMode.run(); });
-        pointer.setOnClickListener(v -> { setTouchMode(FingerMode.ABSOLUTE_POINTER); updateMode.run(); });
+        pointer.setOnClickListener(v -> {
+            setTouchMode(FingerMode.ABSOLUTE_POINTER);
+            popup.dismiss();
+        });
         touch.setOnClickListener(v -> { setTouchMode(FingerMode.NATIVE_TOUCH); updateMode.run(); });
         updateMode.run();
 
@@ -1729,7 +1775,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         panel.findViewById(R.id.nnyc_panel_close).setOnClickListener(v -> popup.dismiss());
         panel.findViewById(R.id.nnyc_panel_keyboard).setOnClickListener(v -> {
             popup.dismiss();
-            streamView.post(this::toggleKeyboard);
+            toggleKeyboard();
         });
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_escape, KeyEvent.KEYCODE_ESCAPE, (byte) 0);
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_tab, KeyEvent.KEYCODE_TAB, (byte) 0);
@@ -2344,7 +2390,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         // Retry the cleanup before accepting another gesture.
                         releaseFingerInput();
                     }
-                    waitForFingerDown = nativeContacts.hasContacts();
+                    waitForFingerDown = fingerMode == FingerMode.NATIVE_TOUCH && nativeContacts.hasContacts();
                 }
                 if (waitForFingerDown || !connected) {
                     return true;
@@ -2574,6 +2620,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void restartCurrentStream() {
         if (!connected) return;
         Intent next = new Intent(getIntent());
+        next.removeExtra(EXTRA_QUALITY_INDEX);
+        next.removeExtra(EXTRA_QUALITY_ATTEMPTS);
+        restartStream(next);
+    }
+
+    private void restartStream(Intent next) {
         next.putExtra(EXTRA_PRESERVE_RUNNING_APP, true);
         displayedFailureDialog = true;
         stopConnection(() -> {
@@ -2593,6 +2645,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (connecting || connected) {
             releaseFingerInput();
             connecting = connected = false;
+            pendingKeyboard = false;
             streamView.removeCallbacks(retryNativeTouchCancel);
             nativeContacts.clear();
             sessionTools.setVisibility(View.GONE);
@@ -2637,42 +2690,49 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void stageFailed(final String stage, final int portFlags, final int errorCode) {
+        if ("video stream establishment".equals(stage) && decoderRenderer != null
+                && decoderRenderer.didInitialConfigurationFail()) {
+            runOnUiThread(() -> {
+                int attempts = getIntent().getIntExtra(EXTRA_QUALITY_ATTEMPTS, 0);
+                if (!displayedFailureDialog && connecting && sessionInForeground && !isFinishing()
+                        && nextQualityIndex != -1 && attempts < MAX_QUALITY_RETRIES) {
+                    Intent next = new Intent(getIntent());
+                    next.putExtra(EXTRA_QUALITY_INDEX, nextQualityIndex);
+                    next.putExtra(EXTRA_QUALITY_ATTEMPTS, attempts + 1);
+                    restartStream(next);
+                } else {
+                    showStageFailure(stage, portFlags, errorCode, MoonBridge.ML_TEST_RESULT_INCONCLUSIVE);
+                }
+            });
+            return;
+        }
+
         // Perform a connection test if the failure could be due to a blocked port
         // This does network I/O, so don't do it on the main thread.
         final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (spinner != null) {
-                    spinner.dismiss();
-                    spinner = null;
-                }
+        runOnUiThread(() -> showStageFailure(stage, portFlags, errorCode, portTestResult));
+    }
 
-                if (!displayedFailureDialog) {
-                    displayedFailureDialog = true;
-                    LimeLog.severe(stage + " failed: " + errorCode);
-
-                    // If video initialization failed and the surface is still valid, display extra information for the user
-                    if (stage.contains("video") && streamView.getHolder().getSurface().isValid()) {
-                        Toast.makeText(Game.this, getResources().getText(R.string.video_decoder_init_failed), Toast.LENGTH_LONG).show();
-                    }
-
-                    String dialogText = getResources().getString(R.string.conn_error_msg) + " " + stage +" (error "+errorCode+")";
-
-                    if (portFlags != 0) {
-                        dialogText += "\n\n" + getResources().getString(R.string.check_ports_msg) + "\n" +
-                                MoonBridge.stringifyPortFlags(portFlags, "\n");
-                    }
-
-                    if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0)  {
-                        dialogText += "\n\n" + getResources().getString(R.string.nettest_text_blocked);
-                    }
-
-                    Dialog.displayDialog(Game.this, getResources().getString(R.string.conn_error_title), dialogText, true);
-                }
-            }
-        });
+    private void showStageFailure(String stage, int portFlags, int errorCode, int portTestResult) {
+        if (spinner != null) {
+            spinner.dismiss();
+            spinner = null;
+        }
+        if (displayedFailureDialog || isFinishing()) return;
+        displayedFailureDialog = true;
+        LimeLog.severe(stage + " failed: " + errorCode);
+        if (stage.contains("video") && streamView.getHolder().getSurface().isValid()) {
+            Toast.makeText(this, R.string.video_decoder_init_failed, Toast.LENGTH_LONG).show();
+        }
+        String dialogText = getString(R.string.conn_error_msg) + " " + stage + " (error " + errorCode + ")";
+        if (portFlags != 0) {
+            dialogText += "\n\n" + getString(R.string.check_ports_msg) + "\n" + MoonBridge.stringifyPortFlags(portFlags, "\n");
+        }
+        if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0) {
+            dialogText += "\n\n" + getString(R.string.nettest_text_blocked);
+        }
+        Dialog.displayDialog(this, getString(R.string.conn_error_title), dialogText, true);
     }
 
     @Override

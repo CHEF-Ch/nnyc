@@ -5,56 +5,62 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.MediaCodecInfo;
-import android.util.DisplayMetrics;
+import android.view.ContextThemeWrapper;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.limelight.R;
 import com.limelight.binding.video.MediaCodecHelper;
 
-public enum HostStreamPreset {
-    GLOBAL(R.string.nnyc_quality_global, 0, 0, 0, 0),
-    SAVER(R.string.nnyc_quality_saver, 1280, 720, 30, 8000),
-    STANDARD(R.string.nnyc_quality_standard, 1920, 1080, 60, 15000),
-    CLEAR(R.string.nnyc_quality_clear, 2560, 1440, 60, 40000),
-    ULTRA(R.string.nnyc_quality_ultra, 3840, 2160, 60, 80000);
+public final class HostStreamPreset {
+    private static final int[] WIDTHS = {0, 640, 854, 1280, 1920, 2560, 3840};
+    private static final int[] HEIGHTS = {0, 360, 480, 720, 1080, 1440, 2160};
+    private static final int[] FRAME_RATES = {0, 24, 30, 45, 60, 90, 120};
+    private static final int[] BITRATES = {0, 3000, 5000, 8000, 10000, 15000, 20000, 30000, 40000,
+            60000, 80000, 100000, 120000, 150000};
+    private static final int AUDIO_GLOBAL = 0;
+    private static final int AUDIO_MUTED = 1;
+    private static final int AUDIO_BOTH = 2;
 
-    private static final HostStreamPreset[] PRESETS = values();
-    private final int label, width, height, fps, bitrate;
+    private record Selection(int width, int fps, int bitrate, int audio) {}
 
-    HostStreamPreset(int label, int width, int height, int fps, int bitrate) {
-        this.label = label;
-        this.width = width;
-        this.height = height;
-        this.fps = fps;
-        this.bitrate = bitrate;
-    }
+    private static final Selection GLOBAL = new Selection(0, 0, 0, AUDIO_GLOBAL);
+
+    private HostStreamPreset() {}
 
     private static SharedPreferences storage(Context context) {
         return context.getSharedPreferences("nnyc-host-quality", Context.MODE_PRIVATE);
     }
 
-    private static HostStreamPreset read(Context context, String uuid) {
+    private static Selection read(Context context, String uuid) {
         if (uuid == null) return GLOBAL;
-        String name = storage(context).getString(uuid, "");
-        if ("OFFICE".equals(name)) return CLEAR;
-        if ("GAME".equals(name)) return STANDARD;
-        for (HostStreamPreset preset : PRESETS) {
-            if (preset.name().equals(name)) return preset;
-        }
-        return GLOBAL;
+        SharedPreferences prefs = storage(context);
+        Selection legacy = switch (prefs.getString(uuid, "")) {
+            case "SAVER" -> new Selection(1280, 30, 8000, AUDIO_GLOBAL);
+            case "GAME", "STANDARD" -> new Selection(1920, 60, 15000, AUDIO_GLOBAL);
+            case "OFFICE", "CLEAR" -> new Selection(2560, 60, 40000, AUDIO_GLOBAL);
+            case "ULTRA" -> new Selection(3840, 60, 80000, AUDIO_GLOBAL);
+            default -> GLOBAL;
+        };
+        return new Selection(prefs.getInt(uuid + ".width", legacy.width()),
+                prefs.getInt(uuid + ".fps", legacy.fps()), prefs.getInt(uuid + ".bitrate", legacy.bitrate()),
+                prefs.getInt(uuid + ".audio", AUDIO_GLOBAL));
     }
 
     public static String selectedName(Context context, String uuid) {
-        return context.getString(read(context, uuid).label);
+        Selection saved = read(context, uuid);
+        return context.getString(saved.width() == 0 && saved.fps() == 0 && saved.bitrate() == 0
+                ? R.string.nnyc_quality_global : R.string.nnyc_quality_individual);
     }
 
     public static void forget(Context context, String uuid) {
-        storage(context).edit().remove(uuid).apply();
-    }
-
-    private CharSequence describe(Context context) {
-        return this == GLOBAL ? context.getText(label)
-                : context.getString(R.string.nnyc_quality_description, context.getText(label), height, fps, bitrate / 1000);
+        storage(context).edit().remove(uuid).remove(uuid + ".width").remove(uuid + ".fps")
+                .remove(uuid + ".bitrate").remove(uuid + ".audio").apply();
     }
 
     private static MediaCodecInfo.VideoCapabilities capabilities(String mimeType) {
@@ -67,73 +73,111 @@ public enum HostStreamPreset {
         }
     }
 
-    private boolean supports(MediaCodecInfo.VideoCapabilities capabilities) {
+    private static boolean supports(MediaCodecInfo.VideoCapabilities capabilities, VideoQualityFallback.Mode mode) {
         try {
-            return capabilities != null && capabilities.areSizeAndRateSupported(width, height, fps);
+            return capabilities != null && capabilities.areSizeAndRateSupported(mode.width(), mode.height(), mode.fps());
         } catch (IllegalArgumentException e) {
             return false;
         }
     }
 
-    /** The caller has initialized MediaCodecHelper for this device. */
-    public static void apply(Activity activity, String uuid, PreferenceConfiguration config) {
-        HostStreamPreset requested = read(activity, uuid);
-        if (requested == GLOBAL) return;
+    /** Called after MediaCodecHelper initialization. Returns the index for a decoder-init retry. */
+    public static int apply(Activity activity, String uuid, PreferenceConfiguration config, int startIndex) {
+        Selection overrides = read(activity, uuid);
+        int resolution = indexOf(WIDTHS, overrides.width());
+        if (resolution != 0) {
+            config.width = WIDTHS[resolution];
+            config.height = HEIGHTS[resolution];
+        }
+        if (overrides.fps() > 0) config.fps = overrides.fps();
+        if (overrides.bitrate() > 0) config.bitrate = overrides.bitrate();
+        if (overrides.audio() == AUDIO_MUTED) config.playHostAudio = false;
+        else if (overrides.audio() == AUDIO_BOTH) config.playHostAudio = true;
 
-        DisplayMetrics metrics = new DisplayMetrics();
-        activity.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-        int longEdge = Math.max(metrics.widthPixels, metrics.heightPixels);
-        int shortEdge = Math.min(metrics.widthPixels, metrics.heightPixels);
         MediaCodecInfo.VideoCapabilities avc = capabilities("video/avc");
         MediaCodecInfo.VideoCapabilities hevc = config.videoFormat == PreferenceConfiguration.FormatOption.AUTO
                 || config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC
                 ? capabilities("video/hevc") : null;
         MediaCodecInfo.VideoCapabilities av1 = config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_AV1
                 ? capabilities("video/av01") : null;
-
-        HostStreamPreset effective = GLOBAL;
-        for (int index = requested.ordinal(); index > GLOBAL.ordinal(); index--) {
-            HostStreamPreset candidate = PRESETS[index];
-            if (candidate != SAVER && (candidate.width > longEdge || candidate.height > shortEdge)) continue;
-            boolean supported = switch (config.videoFormat) {
-                case FORCE_HEVC -> candidate.supports(hevc != null ? hevc : avc);
-                case FORCE_AV1 -> candidate.supports(av1 != null ? av1 : avc);
-                case FORCE_H264 -> candidate.supports(avc);
-                case AUTO -> candidate.supports(avc) || candidate.supports(hevc);
+        int displayFps = getDisplayFps(activity, config.unlockFps);
+        var modes = VideoQualityFallback.candidates(new VideoQualityFallback.Mode(config.width, config.height, config.fps));
+        int selected = VideoQualityFallback.select(modes, startIndex, mode -> {
+            if (mode.fps() > displayFps) return false;
+            return switch (config.videoFormat) {
+                case FORCE_HEVC -> supports(hevc != null ? hevc : avc, mode);
+                case FORCE_AV1 -> supports(av1 != null ? av1 : avc, mode);
+                case FORCE_H264 -> supports(avc, mode);
+                case AUTO -> supports(avc, mode) || supports(hevc, mode);
             };
-            if (supported) {
-                effective = candidate;
-                break;
-            }
+        });
+        if (selected != 0) {
+            VideoQualityFallback.Mode effective = modes.get(selected);
+            config.width = effective.width();
+            config.height = effective.height();
+            config.fps = effective.fps();
+            config.bitrate = Math.min(config.bitrate, PreferenceConfiguration.getDefaultBitrate(
+                    config.width + "x" + config.height, Integer.toString(config.fps)));
+            Toast.makeText(activity, activity.getString(R.string.nnyc_quality_adjusted,
+                    config.width, config.height, config.fps), Toast.LENGTH_LONG).show();
         }
+        return VideoQualityFallback.nextAfterDecoderFailure(modes, selected);
+    }
 
-        if (effective != GLOBAL) {
-            config.width = effective.width;
-            config.height = effective.height;
-            config.fps = effective.fps;
-            config.bitrate = effective.bitrate;
+    private static int getDisplayFps(Activity activity, boolean unlocked) {
+        if (unlocked) return Integer.MAX_VALUE;
+        var display = activity.getWindowManager().getDefaultDisplay();
+        float maximum = display.getRefreshRate();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            for (var mode : display.getSupportedModes()) maximum = Math.max(maximum, mode.getRefreshRate());
         }
-        if (effective != requested) {
-            Toast.makeText(activity, activity.getString(R.string.nnyc_quality_fallback, effective.describe(activity)),
-                    Toast.LENGTH_LONG).show();
-        }
+        int fps = Math.round(maximum);
+        return fps > 0 ? fps : Integer.MAX_VALUE;
     }
 
     public static void showPicker(Activity activity, String uuid, Runnable onSaved, Runnable reconnect) {
         if (uuid == null) return;
 
-        CharSequence[] labels = new CharSequence[PRESETS.length];
-        for (int i = 0; i < PRESETS.length; i++) {
-            labels[i] = PRESETS[i].describe(activity);
+        Selection selected = read(activity, uuid);
+        Context theme = new ContextThemeWrapper(activity, R.style.NnycPickerTheme);
+        var content = new LinearLayout(theme);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = Math.round(24 * theme.getResources().getDisplayMetrics().density);
+        content.setPadding(padding, padding / 2, padding, padding / 2);
+        var scroll = new ScrollView(theme);
+        scroll.addView(content);
+
+        String follow = theme.getString(R.string.nnyc_quality_global);
+        String[] resolutions = new String[WIDTHS.length];
+        String[] rates = new String[FRAME_RATES.length];
+        String[] bitrates = new String[BITRATES.length];
+        resolutions[0] = rates[0] = bitrates[0] = follow;
+        for (int i = 1; i < resolutions.length; i++) {
+            resolutions[i] = theme.getString(R.string.nnyc_quality_dimensions, WIDTHS[i], HEIGHTS[i]);
         }
-        int[] selection = {read(activity, uuid).ordinal()};
+        for (int i = 1; i < rates.length; i++) rates[i] = theme.getString(R.string.nnyc_quality_fps, FRAME_RATES[i]);
+        for (int i = 1; i < bitrates.length; i++) bitrates[i] = theme.getString(R.string.nnyc_quality_mbps, BITRATES[i] / 1000);
+        Spinner resolution = addField(content, R.string.nnyc_quality_resolution, resolutions, indexOf(WIDTHS, selected.width()));
+        Spinner frameRate = addField(content, R.string.nnyc_quality_frame_rate, rates, indexOf(FRAME_RATES, selected.fps()));
+        Spinner bitrate = addField(content, R.string.nnyc_quality_bitrate, bitrates, indexOf(BITRATES, selected.bitrate()));
+        Spinner audio = addField(content, R.string.nnyc_host_audio, new String[]{follow,
+                theme.getString(R.string.nnyc_host_audio_mute), theme.getString(R.string.nnyc_host_audio_both)},
+                selected.audio() >= AUDIO_GLOBAL && selected.audio() <= AUDIO_BOTH ? selected.audio() : AUDIO_GLOBAL);
+        var explanation = new TextView(theme);
+        explanation.setText(R.string.nnyc_host_audio_hint);
+        content.addView(explanation);
+
         Runnable save = () -> {
-            storage(activity).edit().putString(uuid, PRESETS[selection[0]].name()).apply();
+            storage(activity).edit().remove(uuid)
+                    .putInt(uuid + ".width", WIDTHS[resolution.getSelectedItemPosition()])
+                    .putInt(uuid + ".fps", FRAME_RATES[frameRate.getSelectedItemPosition()])
+                    .putInt(uuid + ".bitrate", BITRATES[bitrate.getSelectedItemPosition()])
+                    .putInt(uuid + ".audio", audio.getSelectedItemPosition()).apply();
             if (onSaved != null) onSaved.run();
         };
         AlertDialog.Builder dialog = new AlertDialog.Builder(activity, R.style.NnycPickerTheme)
                 .setTitle(reconnect == null ? R.string.nnyc_quality : R.string.nnyc_quality_next_connection)
-                .setSingleChoiceItems(labels, selection[0], (ignored, item) -> selection[0] = item)
+                .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.nnyc_quality_save, (ignored, item) -> {
                     save.run();
@@ -146,5 +190,30 @@ public enum HostStreamPreset {
             });
         }
         dialog.show();
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int index = 1; index < values.length; index++) {
+            if (values[index] == value) return index;
+        }
+        return 0;
+    }
+
+    private static Spinner addField(LinearLayout parent, int label, String[] values, int selected) {
+        Context context = parent.getContext();
+        var field = new Spinner(context);
+        field.setId(View.generateViewId());
+        field.setContentDescription(context.getText(label));
+        var title = new TextView(context);
+        title.setText(label);
+        title.setLabelFor(field.getId());
+        parent.addView(title);
+        var choices = new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, values);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        field.setAdapter(choices);
+        field.setSelection(selected);
+        field.setMinimumHeight(Math.round(48 * context.getResources().getDisplayMetrics().density));
+        parent.addView(field, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        return field;
     }
 }

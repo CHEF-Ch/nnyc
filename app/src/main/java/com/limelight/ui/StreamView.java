@@ -3,8 +3,11 @@ package com.limelight.ui;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.util.AttributeSet;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.SurfaceView;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 
 public class StreamView extends SurfaceView {
     private double desiredAspectRatio;
@@ -59,6 +62,27 @@ public class StreamView extends SurfaceView {
     }
 
     @Override
+    public boolean onCheckIsTextEditor() {
+        return inputCallbacks != null;
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        if (inputCallbacks == null) return null;
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_NONE;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            outAttrs.imeOptions |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        }
+        outAttrs.initialSelStart = outAttrs.initialSelEnd = 0;
+        return new StreamTextInputConnection(this, new StreamTextInputConnection.Sink() {
+            @Override public void text(String text) { inputCallbacks.handleImeText(text); }
+            @Override public void key(int keyCode) { inputCallbacks.handleImeKey(keyCode); }
+        });
+    }
+
+    @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
         // This callbacks allows us to override dumb IME behavior like when
         // Samsung's default keyboard consumes Shift+Space.
@@ -81,5 +105,7 @@ public class StreamView extends SurfaceView {
     public interface InputCallbacks {
         boolean handleKeyUp(KeyEvent event);
         boolean handleKeyDown(KeyEvent event);
+        void handleImeText(String text);
+        void handleImeKey(int keyCode);
     }
 }
