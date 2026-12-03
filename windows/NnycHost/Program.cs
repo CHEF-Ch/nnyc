@@ -124,7 +124,24 @@ internal sealed class HostWindow : Form
         codePane.Controls.Add(picture);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        actions.Controls.AddRange([copy, manualPairing, forget]);
+        var tools = new Button { Text = "Pad 设备工具", AutoSize = true };
+        actions.Controls.AddRange([copy, manualPairing, forget, tools]);
+        DeviceToolsWindow? toolWindow = null;
+        tools.Click += (_, _) =>
+        {
+            if (toolWindow is { IsDisposed: false })
+            {
+                DesktopWindowLifetime.BringBack(toolWindow);
+                return;
+            }
+            if (addresses.SelectedItem is not AddressOption selected)
+            {
+                hostStatus.Text = "请先选择 Pad 可访问的主机地址。";
+                return;
+            }
+            toolWindow = new DeviceToolsWindow(selected.Address);
+            toolWindow.Show(this);
+        };
         layout.Controls.Add(heading, 0, 0);
         layout.Controls.Add(hostStatus, 0, 1);
         layout.Controls.Add(addresses, 0, 2);

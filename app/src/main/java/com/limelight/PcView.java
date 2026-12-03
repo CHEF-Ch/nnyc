@@ -12,6 +12,8 @@ import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.crypto.AndroidCryptoProvider;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
+import com.limelight.devicetools.DeviceToolsActivity;
+import com.limelight.devicetools.DeviceToolsClient;
 import com.limelight.grid.PcGridAdapter;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -143,6 +145,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int GAMESTREAM_EOL_ID = 11;
     private final static int OPEN_DESKTOP_ID = 12;
     private final static int QUALITY_PRESET_ID = 13;
+    private final static int DEVICE_TOOLS_ID = 14;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -452,6 +455,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         if (computer.details.pairState == PairState.PAIRED) {
             menu.add(Menu.NONE, QUALITY_PRESET_ID, 5, R.string.nnyc_quality);
+            menu.add(Menu.NONE, DEVICE_TOOLS_ID, 5, R.string.nnyc_device_tools);
         }
         menu.add(Menu.NONE, TEST_NETWORK_ID, 6, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
@@ -850,6 +854,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 HostStreamPreset.showPicker(this, computer.details.uuid, pcGridAdapter::notifyDataSetChanged, null);
                 return true;
 
+            case DEVICE_TOOLS_ID:
+                startActivity(new Intent(this, DeviceToolsActivity.class)
+                        .putExtra(DeviceToolsActivity.HOST, computer.details.uuid));
+                return true;
+
             case OPEN_DESKTOP_ID:
                 doDesktop(computer.details);
                 return true;
@@ -917,6 +926,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             shortcutHosts.remove(details.uuid);
             RecentStreamHost.forget(this, details.uuid);
             HostStreamPreset.forget(this, details.uuid);
+            DeviceToolsClient.forget(this, details.uuid);
             recentHostUuid = RecentStreamHost.read(this);
             pcGridAdapter.removeComputer(computer);
             if (pcGridAdapter.savedCount() == 0) onlineOnly = false;

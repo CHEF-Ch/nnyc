@@ -26,7 +26,7 @@ If the Sunshine service protects its credential directory, export only the Sunsh
 
 For a paired online host, **Open desktop** starts a matching Desktop session directly. Tap the host itself for other apps. If a different app is running, the desktop shortcut leaves it running. You can explicitly switch from the app list. On Android, the device home fits phone and tablet widths, and settings are grouped into video and audio, input, app and host, and advanced options. During a stream, drag **⋯** or tap it to open the side panel for input, shortcuts, quality, performance stats and reconnect. Finger input offers a touchpad, an absolute mouse pointer and native multitouch when the host advertises support. In native touch mode, use the menu to open the keyboard. Per-host quality presets become active at the next connection.
 
-The preview still needs an already reachable route to Sunshine and a firewall rule allowing the client address. Automatic source-address admission and privacy display remain future work.
+The preview needs a reachable route to Sunshine and a firewall rule allowing the client address. See the [host feature notes](windows/HOST-FEATURES.md) for the opt-in Android file transfer and privacy-screen preview.
 
 ### Build the preview
 

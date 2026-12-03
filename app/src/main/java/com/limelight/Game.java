@@ -31,6 +31,7 @@ import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
+import com.limelight.devicetools.DeviceToolsClient;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
@@ -170,6 +171,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView performanceOverlayView;
     private View sessionTools;
     private PopupWindow sessionMenu;
+    private volatile boolean sessionPrivacyRequested;
     private boolean pendingKeyboard;
     private int nextQualityIndex = -1;
     private static final String EXTRA_QUALITY_INDEX = "NnycQualityIndex";
@@ -1798,12 +1800,68 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             popup.dismiss();
             finish();
         });
+        panel.findViewById(R.id.nnyc_panel_privacy).setOnClickListener(v -> {
+            popup.dismiss();
+            openPrivacyTools();
+        });
 
         sessionMenu = popup;
         boolean openLeft = sessionTools.getX() + sessionTools.getWidth() / 2f < bounds.centerX();
         int left = openLeft ? bounds.left + margin : bounds.right - width - margin;
         // Anchor to the streaming content, including when Android adds a freeform window caption.
         popup.showAsDropDown(parent, left, bounds.top + margin - parent.getHeight(), Gravity.LEFT);
+    }
+
+    private void openPrivacyTools() {
+        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
+        try (var authorization = DeviceToolsClient.load(this, uuid)) {
+            if (authorization == null) {
+                Toast.makeText(this, R.string.nnyc_tools_privacy_needs_auth, Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        new android.app.AlertDialog.Builder(this, R.style.NnycPickerTheme)
+                .setTitle(R.string.nnyc_tools_privacy)
+                .setItems(new CharSequence[]{getText(R.string.nnyc_tools_privacy_test),
+                        getText(R.string.nnyc_tools_privacy_keep), getText(R.string.nnyc_tools_privacy_off)}, (dialog, item) -> {
+                    if (!connected) return;
+                    String operation = new String[]{"privacy-test", "privacy-keep", "privacy-off"}[item];
+                    if (item != 2) sessionPrivacyRequested = true;
+                    new Thread(() -> {
+                        try (var client = DeviceToolsClient.load(this, uuid)) {
+                            if (client == null) return;
+                            String value = client.command(operation).getString("state");
+                            if ("off".equals(value)) sessionPrivacyRequested = false;
+                            if (!connected && !value.equals("off")) {
+                                client.command("privacy-off");
+                                sessionPrivacyRequested = false;
+                                return;
+                            }
+                            int label = switch (value) {
+                                case "trial" -> R.string.nnyc_tools_privacy_trial_status;
+                                case "on" -> R.string.nnyc_tools_privacy_on_status;
+                                default -> R.string.nnyc_tools_privacy_off;
+                            };
+                            runOnUiThread(() -> Toast.makeText(this, label, Toast.LENGTH_LONG).show());
+                        } catch (Exception e) {
+                            runOnUiThread(() -> Toast.makeText(this, getString(R.string.nnyc_tools_failed,
+                                    e.getMessage() == null ? "" : e.getMessage()), Toast.LENGTH_LONG).show());
+                        }
+                    }, "nnyc-privacy").start();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void releaseSessionPrivacy() {
+        if (!sessionPrivacyRequested) return;
+        sessionPrivacyRequested = false;
+        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
+        new Thread(() -> {
+            try (var client = DeviceToolsClient.load(getApplicationContext(), uuid)) {
+                if (client != null) client.command("privacy-off");
+            } catch (Exception ignored) {
+                // The host expires its own privacy lease if the controller is unreachable.
+            }
+        }, "nnyc-privacy-release").start();
     }
 
     private void configureSessionPages(View panel, PopupWindow popup, int width, int maxHeight) {
@@ -2645,6 +2703,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (connecting || connected) {
             releaseFingerInput();
             connecting = connected = false;
+            releaseSessionPrivacy();
             pendingKeyboard = false;
             streamView.removeCallbacks(retryNativeTouchCancel);
             nativeContacts.clear();

@@ -1,0 +1,23 @@
+<resources>
+    <string name="nnyc_device_tools">设备工具</string>
+    <string name="nnyc_tools_scan">扫描电脑的工具授权码</string>
+    <string name="nnyc_tools_paste">粘贴工具授权码</string>
+    <string name="nnyc_tools_upload">发送文件到电脑</string>
+    <string name="nnyc_tools_download">从电脑下载文件</string>
+    <string name="nnyc_tools_authorize_hint">在电脑打开「设备工具授权」，选定专用共享目录，再到这里扫码。</string>
+    <string name="nnyc_tools_folder_hint">可上传新文件，或从电脑选定的共享目录下载。单文件上限 256 MB。</string>
+    <string name="nnyc_tools_working">正在处理…</string>
+    <string name="nnyc_tools_invalid">此二维码或文字不是有效的工具授权码。</string>
+    <string name="nnyc_tools_failed">设备工具操作失败。%1$s</string>
+    <string name="nnyc_tools_empty">共享目录里暂无可下载文件。</string>
+    <string name="nnyc_tools_choose_save">文件校验通过，请选择保存位置。</string>
+    <string name="nnyc_tools_completed">文件传输完成。</string>
+    <string name="nnyc_tools_action_unavailable">无法打开扫码界面或系统文件选择器。</string>
+    <string name="nnyc_tools_privacy">隐私屏保预览</string>
+    <string name="nnyc_tools_privacy_test">试开 20 秒</string>
+    <string name="nnyc_tools_privacy_keep">确认画面和操作正常，保留 15 分钟</string>
+    <string name="nnyc_tools_privacy_off">关闭隐私屏保</string>
+    <string name="nnyc_tools_privacy_needs_auth">请先退出串流，在设备菜单的「设备工具」里完成授权。</string>
+    <string name="nnyc_tools_privacy_trial_status">请检查画面和输入。若都正常，再打开隐私屏保并确认保留。</string>
+    <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。在电脑按 Ctrl+Alt+P 可恢复显示。</string>
+</resources>

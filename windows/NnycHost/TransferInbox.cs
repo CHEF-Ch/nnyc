@@ -9,7 +9,7 @@ internal static class TransferInbox
     private const int BufferBytes = 64 * 1024;
 
     internal static async Task<string> ReceiveAsync(string localFolder, string fileName, long expectedBytes,
-        ReadOnlyMemory<byte> expectedSha256, Stream payload, CancellationToken token)
+        ReadOnlyMemory<byte> expectedSha256, Stream payload, CancellationToken token, bool requireEndOfStream = true)
     {
         ValidateName(fileName);
         if (expectedBytes is < 0 or > MaxFileBytes || expectedSha256.Length != 32)
@@ -39,7 +39,7 @@ internal static class TransferInbox
                     await output.WriteAsync(buffer.AsMemory(0, read), token);
                     remaining -= read;
                 }
-                if (await payload.ReadAsync(buffer.AsMemory(0, 1), token) != 0)
+                if (requireEndOfStream && await payload.ReadAsync(buffer.AsMemory(0, 1), token) != 0)
                     throw new InvalidDataException("接收长度超过声明的文件大小。");
                 if (!CryptographicOperations.FixedTimeEquals(sha256.GetHashAndReset(), expectedSha256.Span))
                     throw new InvalidDataException("文件校验失败。");
@@ -55,9 +55,10 @@ internal static class TransferInbox
         }
     }
 
-    private static void ValidateName(string name)
+    internal static void ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 160 || name.EndsWith(' ') || name.EndsWith('.') ||
+            name.StartsWith(".nnyc-transfer-", StringComparison.OrdinalIgnoreCase) ||
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Any(char.IsControl))
             throw new InvalidDataException("接收文件名无效。");
 

@@ -7,8 +7,13 @@ internal static class Program
     private static void Main()
     {
         HostFeatureTests.RunAsync().GetAwaiter().GetResult();
+        DeviceToolsTests.RunAsync().GetAwaiter().GetResult();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            Console.WriteLine(PrivacyCurtain.VerifyCaptureExclusion()
+                ? "PASS Windows accepted capture exclusion for the privacy window."
+                : "SKIP physical privacy preview: Windows rejected capture exclusion in this desktop.");
         string sample = HostCode.Pairing(IPAddress.IPv6Loopback, "1234", new string('a', 24), new string('b', 64), 2000000000);
         using var input = new MemoryStream(HostCode.Render(sample, 1));
         using var modules = new Bitmap(input);
