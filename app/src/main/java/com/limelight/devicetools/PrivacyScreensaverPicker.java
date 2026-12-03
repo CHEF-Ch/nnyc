@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.util.LruCache;
 import android.view.ContextThemeWrapper;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
@@ -48,9 +49,36 @@ public final class PrivacyScreensaverPicker {
         int rows = (count + columns - 1) / columns;
         int width = Math.min(windowWidth - 20, Math.max(280, 178 * columns + 32));
         int height = Math.min(106 * rows + 10, Math.max(106, windowHeight - 165));
+        var dialog = new AlertDialog.Builder(activity, theme).setTitle(R.string.nnyc_privacy_change)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        var content = previews(activity, styled, uuid, address, catalog, columns, height, false, name -> {
+            dialog.dismiss();
+            select.accept(name);
+        });
+        content.setPadding(dp(styled, 14), dp(styled, 5), dp(styled, 14), 0);
+        dialog.setView(content);
+        dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().setLayout(dp(styled, width), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    public static View inline(Activity activity, String uuid, String address, PrivacyScreensaverCatalog catalog,
+                              int width, Consumer<String> select) {
+        int count = catalog.files().length;
+        if (count == 0) {
+            var message = new TextView(activity, null, 0, R.style.NnycPanelSection);
+            message.setText(R.string.nnyc_privacy_gallery_empty);
+            return message;
+        }
+        int columns = Math.max(1, Math.min(Math.min(count, 3), width / dp(activity, 103)));
+        int rows = Math.min(2, (count + columns - 1) / columns);
+        return previews(activity, activity, uuid, address, catalog, columns, 106 * rows, true, select);
+    }
+
+    private static LinearLayout previews(Activity activity, Context styled, String uuid, String address,
+                                         PrivacyScreensaverCatalog catalog, int columns, int height,
+                                         boolean inline, Consumer<String> select) {
         var content = new LinearLayout(styled);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(styled, 14), dp(styled, 5), dp(styled, 14), 0);
         var grid = new GridView(styled);
         grid.setNumColumns(columns);
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
@@ -58,26 +86,32 @@ public final class PrivacyScreensaverPicker {
         grid.setVerticalSpacing(dp(styled, 8));
         grid.setSelector(android.R.color.transparent);
         content.addView(grid, ViewGroup.LayoutParams.MATCH_PARENT, dp(styled, height));
-        var error = new TextView(styled);
+        var error = inline ? new TextView(styled, null, 0, R.style.NnycPanelSection) : new TextView(styled);
         error.setVisibility(View.GONE);
         error.setText(R.string.nnyc_privacy_preview_failed);
         content.addView(error, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
-        int highlight = theme == R.style.NnycStreamPickerTheme ? Color.WHITE
+        int highlight = inline ? Color.WHITE
                 : ContextCompat.getColor(styled, R.color.nnyc_home_action);
         var adapter = new PreviewAdapter(activity, new DeviceToolsClient(activity, uuid, address),
                 catalog, highlight, error);
         grid.setAdapter(adapter);
-        var dialog = new AlertDialog.Builder(activity, theme).setTitle(R.string.nnyc_privacy_change)
-                .setView(content).setNegativeButton(android.R.string.cancel, null).create();
-        dialog.setOnDismissListener(ignored -> adapter.close());
+        content.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) { adapter.close(); }
+        });
+        if (inline) grid.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
+                    (grid.canScrollVertically(1) || grid.canScrollVertically(-1))) {
+                grid.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return false;
+        });
         grid.setOnItemClickListener((parent, view, position, id) -> {
             if (!adapter.hasPreview(position)) return;
-            dialog.dismiss();
             select.accept(adapter.getItem(position));
         });
-        dialog.show();
-        if (dialog.getWindow() != null) dialog.getWindow().setLayout(dp(styled, width), ViewGroup.LayoutParams.WRAP_CONTENT);
+        return content;
     }
 
     private static int dp(Context context, int size) {

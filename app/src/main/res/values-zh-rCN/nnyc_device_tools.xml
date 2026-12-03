@@ -23,7 +23,10 @@
     <string name="nnyc_tools_privacy_off">关闭隐私屏保</string>
     <string name="nnyc_privacy_off_status">隐私屏保已关闭。</string>
     <string name="nnyc_tools_host_unavailable">请连接已配对的电脑，再使用设备工具。</string>
-    <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。按电脑屏保上显示的快捷键可恢复画面。</string>
+    <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。</string>
+    <string name="nnyc_privacy_auto_on">下次连接这台电脑时自动开启。</string>
+    <string name="nnyc_privacy_auto_off">开启后会记住此设置。</string>
+    <string name="nnyc_privacy_retry">重试</string>
     <string name="nnyc_privacy_library">屏保图库</string>
     <string name="nnyc_privacy_default">纯色遮挡</string>
     <string name="nnyc_privacy_gallery_empty">在屏保图库中添加图片后，可在这里选择。</string>

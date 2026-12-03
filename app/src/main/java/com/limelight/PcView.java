@@ -1001,7 +1001,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 HostStreamPreset.showPicker(this, computer.details.uuid, () -> {
                     pcGridAdapter.notifyDataSetChanged();
                     refreshDeviceSummary();
-                }, null);
+                });
                 return true;
 
             case PRIVACY_LIBRARY_ID:

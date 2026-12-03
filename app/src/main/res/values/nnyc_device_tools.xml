@@ -23,7 +23,10 @@
     <string name="nnyc_tools_privacy_off">Turn off the privacy screen</string>
     <string name="nnyc_privacy_off_status">Privacy screen turned off.</string>
     <string name="nnyc_tools_host_unavailable">Connect to a paired PC to use Device tools.</string>
-    <string name="nnyc_tools_privacy_on_status">Privacy screen enabled. Use the shortcut shown on the PC to restore the display.</string>
+    <string name="nnyc_tools_privacy_on_status">Privacy screen enabled.</string>
+    <string name="nnyc_privacy_auto_on">Turns on automatically next time you connect to this PC.</string>
+    <string name="nnyc_privacy_auto_off">This setting is remembered when you turn it on.</string>
+    <string name="nnyc_privacy_retry">Retry</string>
     <string name="nnyc_privacy_library">Screensaver library</string>
     <string name="nnyc_privacy_default">Solid cover</string>
     <string name="nnyc_privacy_gallery_empty">Add a picture in the screensaver library to choose it here.</string>
