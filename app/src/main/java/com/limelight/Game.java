@@ -1725,9 +1725,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         View panel = getLayoutInflater().inflate(R.layout.nnyc_session_panel, null);
         View parent = (View) sessionTools.getParent();
         Rect bounds = sessionControlBounds(parent);
-        int margin = sessionDp(14);
+        int margin = sessionDp(10);
         int width = Math.max(1, Math.min(getResources().getDimensionPixelSize(R.dimen.nnyc_controls_width), bounds.width() - margin * 2));
-        int maxHeight = Math.max(1, bounds.height() - margin * 2);
+        int gap = sessionDp(6);
+        int below = Math.round(sessionTools.getY()) + sessionTools.getHeight() + gap;
+        int aboveHeight = Math.round(sessionTools.getY()) - gap - bounds.top - margin;
+        int belowHeight = bounds.bottom - margin - below;
+        boolean openBelow = belowHeight >= Math.min(sessionDp(250), aboveHeight);
+        int maxHeight = Math.max(1, openBelow ? belowHeight : aboveHeight);
+        int top = openBelow ? below : bounds.top + margin;
+        int left = Math.max(bounds.left + margin,
+                Math.min(bounds.right - width - margin, Math.round(sessionTools.getX())));
+
+        ((TextView) panel.findViewById(R.id.nnyc_session_format)).setText(getString(
+                R.string.nnyc_session_profile, prefConfig.width, prefConfig.height, prefConfig.fps, prefConfig.bitrate / 1000));
         PopupWindow popup = new PopupWindow(panel, width, 0, true);
         configureSessionPages(panel, popup, width, maxHeight);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -1794,8 +1805,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             popup.dismiss();
             HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), null, this::restartCurrentStream);
         });
-        ((TextView) panel.findViewById(R.id.nnyc_session_format)).setText(getString(
-                R.string.nnyc_session_profile, prefConfig.width, prefConfig.height, prefConfig.fps, prefConfig.bitrate / 1000));
         panel.findViewById(R.id.nnyc_panel_disconnect).setOnClickListener(v -> {
             popup.dismiss();
             finish();
@@ -1806,10 +1815,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
 
         sessionMenu = popup;
-        boolean openLeft = sessionTools.getX() + sessionTools.getWidth() / 2f < bounds.centerX();
-        int left = openLeft ? bounds.left + margin : bounds.right - width - margin;
         // Anchor to the streaming content, including when Android adds a freeform window caption.
-        popup.showAsDropDown(parent, left, bounds.top + margin - parent.getHeight(), Gravity.LEFT);
+        popup.showAsDropDown(parent, left, top - parent.getHeight(), Gravity.LEFT);
     }
 
     private void openPrivacyTools() {
@@ -1819,7 +1826,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
-        new android.app.AlertDialog.Builder(this, R.style.NnycPickerTheme)
+        new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
                 .setTitle(R.string.nnyc_tools_privacy)
                 .setItems(new CharSequence[]{getText(R.string.nnyc_tools_privacy_test),
                         getText(R.string.nnyc_tools_privacy_keep), getText(R.string.nnyc_tools_privacy_off)}, (dialog, item) -> {

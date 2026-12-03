@@ -12,7 +12,7 @@
         <ImageButton android:id="@+id/nnyc_apps_settings" android:layout_width="48dp"
             android:layout_height="48dp" android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/nnyc_settings_title" android:padding="12dp"
-            android:src="@drawable/ic_settings" android:tint="@color/nnyc_home_action" />
+            android:scaleType="fitCenter" android:src="@drawable/ic_settings" android:tint="@color/nnyc_home_action" />
     </LinearLayout>
     <FrameLayout android:id="@+id/appFragmentContainer" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1" />

@@ -139,7 +139,8 @@ public final class HostStreamPreset {
         if (uuid == null) return;
 
         Selection selected = read(activity, uuid);
-        Context theme = new ContextThemeWrapper(activity, R.style.NnycPickerTheme);
+        int pickerTheme = reconnect == null ? R.style.NnycPickerTheme : R.style.NnycStreamPickerTheme;
+        Context theme = new ContextThemeWrapper(activity, pickerTheme);
         var content = new LinearLayout(theme);
         content.setOrientation(LinearLayout.VERTICAL);
         int padding = Math.round(24 * theme.getResources().getDisplayMetrics().density);
@@ -175,7 +176,7 @@ public final class HostStreamPreset {
                     .putInt(uuid + ".audio", audio.getSelectedItemPosition()).apply();
             if (onSaved != null) onSaved.run();
         };
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity, R.style.NnycPickerTheme)
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity, pickerTheme)
                 .setTitle(reconnect == null ? R.string.nnyc_quality : R.string.nnyc_quality_next_connection)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)

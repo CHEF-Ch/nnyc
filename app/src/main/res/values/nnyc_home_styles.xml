@@ -11,6 +11,6 @@
     </style>
     <style name="NnycPrimaryButton" parent="NnycHomeButton">
         <item name="android:background">@drawable/nnyc_primary_action</item>
-        <item name="android:textColor">@color/nnyc_home_surface</item>
+        <item name="android:textColor">@color/nnyc_home_button_text</item>
     </style>
 </resources>

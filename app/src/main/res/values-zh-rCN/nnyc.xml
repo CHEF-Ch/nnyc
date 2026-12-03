@@ -3,7 +3,7 @@
     <string name="nnyc_finding_desktop">正在查找 %1$s 的桌面…</string>
     <string name="nnyc_desktop_unavailable">桌面入口不可用，请从应用列表选择。</string>
     <string name="nnyc_other_app_running">主机已有其他应用在串流，可从应用列表切换。</string>
-    <string name="nnyc_session_tools">会话工具</string>
+    <string name="nnyc_session_tools">串流控制</string>
     <string name="nnyc_keyboard">键盘</string>
     <string name="nnyc_direct_touch">原生触摸屏</string>
     <string name="nnyc_touchpad">触控板</string>
@@ -34,7 +34,7 @@
     <string name="nnyc_quality_save">保存</string>
     <string name="nnyc_quality_reconnect">保存并重连</string>
     <string name="nnyc_quality_saved">已保存，将在这台设备下次连接时生效。</string>
-    <string name="nnyc_session_profile">本次串流设置：%1$d × %2$d · %3$d FPS · %4$d Mbps</string>
+    <string name="nnyc_session_profile">%1$d × %2$d · %3$d FPS · %4$d Mbps</string>
     <string name="nnyc_panel_quality_action">画质</string>
     <string name="nnyc_single_use_modifiers">先选修饰键，再按一个键</string>
     <string name="nnyc_input_mode">手指输入方式</string>
@@ -53,6 +53,7 @@
     <string name="nnyc_my_devices">我的设备</string>
     <string name="nnyc_device_counts">在线 %1$d 台 · 已添加 %2$d 台</string>
     <string name="nnyc_recent_title">上次连接</string>
+    <string name="nnyc_quick_connect">快捷连接</string>
     <string name="nnyc_filter_all">全部设备</string>
     <string name="nnyc_filter_online">仅在线</string>
     <string name="nnyc_no_online_devices">当前没有在线设备。</string>

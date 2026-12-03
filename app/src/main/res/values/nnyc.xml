@@ -3,7 +3,6 @@
     <string name="nnyc_finding_desktop">Finding the desktop on %1$s…</string>
     <string name="nnyc_desktop_unavailable">Desktop unavailable. Choose an app to continue.</string>
     <string name="nnyc_other_app_running">Another app is already running. Open the app list to switch.</string>
-    <string name="nnyc_tools_glyph" translatable="false">⋯</string>
     <string name="nnyc_session_tools">Session controls</string>
     <string name="nnyc_keyboard">Keyboard</string>
     <string name="nnyc_direct_touch">Native touchscreen</string>
@@ -36,7 +35,7 @@
     <string name="nnyc_quality_save">Save</string>
     <string name="nnyc_quality_reconnect">Save and reconnect</string>
     <string name="nnyc_quality_saved">Saved for this device’s next connection.</string>
-    <string name="nnyc_session_profile">Stream settings: %1$d × %2$d · %3$d FPS · %4$d Mbps</string>
+    <string name="nnyc_session_profile">%1$d × %2$d · %3$d FPS · %4$d Mbps</string>
     <string name="nnyc_panel_quality_action">Quality</string>
     <string name="nnyc_single_use_modifiers">Tap modifiers, then press a key</string>
     <string name="nnyc_input_mode">Finger input</string>
@@ -57,6 +56,7 @@
     <string name="nnyc_my_devices">My devices</string>
     <string name="nnyc_device_counts">%1$d online · %2$d saved</string>
     <string name="nnyc_recent_title">Last connected</string>
+    <string name="nnyc_quick_connect">Quick connect</string>
     <string name="nnyc_filter_all">All devices</string>
     <string name="nnyc_filter_online">Online</string>
     <string name="nnyc_no_online_devices">No devices are online right now.</string>

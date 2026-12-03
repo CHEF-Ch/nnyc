@@ -1,4 +1,5 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="0" android:startColor="#203747" android:endColor="#15586B" />
+    <solid android:color="@color/nnyc_home_feature" />
+    <stroke android:width="1dp" android:color="@color/nnyc_home_border" />
     <corners android:radius="20dp" />
 </shape>

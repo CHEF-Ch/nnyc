@@ -120,7 +120,7 @@ public class StreamSettings extends Activity {
             button.setSelected(selected);
             button.setBackgroundResource(selected ? R.drawable.nnyc_primary_action : R.drawable.nnyc_secondary_action);
             button.setTextColor(androidx.core.content.ContextCompat.getColor(this,
-                    selected ? R.color.nnyc_home_surface : R.color.nnyc_home_action));
+                    selected ? R.color.nnyc_home_button_ink : R.color.nnyc_home_action));
         }
     }
 

@@ -1,10 +1,11 @@
 <resources>
-    <color name="nnyc_home_background">#0F1C26</color>
-    <color name="nnyc_home_surface">#1C2F3D</color>
-    <color name="nnyc_home_primary">#EAF5FA</color>
-    <color name="nnyc_home_secondary">#A9C6D5</color>
-    <color name="nnyc_home_border">#38586B</color>
-    <color name="nnyc_home_action">#83D1F3</color>
-    <color name="nnyc_home_online">#7CDBAC</color>
-    <color name="nnyc_home_attention">#F3C381</color>
+    <color name="nnyc_home_background">#251F18</color>
+    <color name="nnyc_home_surface">#30271F</color>
+    <color name="nnyc_home_primary">#F8EAD5</color>
+    <color name="nnyc_home_secondary">#D5B993</color>
+    <color name="nnyc_home_border">#62503A</color>
+    <color name="nnyc_home_action">#FFCD73</color>
+    <color name="nnyc_home_online">#FFD28B</color>
+    <color name="nnyc_home_attention">#FFC094</color>
+    <color name="nnyc_home_feature">#372A1C</color>
 </resources>

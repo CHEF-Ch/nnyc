@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="NnycStreamPickerTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E8ECF1</item>
+    </style>
+
     <style name="NnycPanelAction" parent="@android:style/Widget.Button">
         <item name="android:background">@drawable/nnyc_panel_action</item>
-        <item name="android:textColor">#F0F7FA</item>
+        <item name="android:textColor">@color/nnyc_panel_text</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:minWidth">44dp</item>
         <item name="android:paddingLeft">8dp</item>
         <item name="android:paddingRight">8dp</item>
     </style>
 
     <style name="NnycPanelSection">
-        <item name="android:textColor">#AED4E4</item>
+        <item name="android:textColor">#BDC4CD</item>
         <item name="android:textSize">13sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>

@@ -52,6 +52,7 @@ import android.view.ContextMenu;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.View.OnClickListener;
 import android.widget.AbsListView;
@@ -127,6 +128,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         if (completeOnCreateCalled) {
             // Keep the existing grid and focus when Android recreates its resources.
             UiHelper.styleDeviceBars(this);
+            View home = findViewById(R.id.nnyc_home_root);
+            int gutter = getResources().getDimensionPixelSize(R.dimen.nnyc_home_gutter);
+            home.setPaddingRelative(gutter, home.getPaddingTop(), gutter, home.getPaddingBottom());
             pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
             pcGridAdapter.notifyDataSetChanged();
             refreshDeviceSummary();
@@ -189,8 +193,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         findViewById(R.id.nnyc_filter_all).setOnClickListener(v -> setDeviceFilter(false));
         findViewById(R.id.nnyc_filter_online).setOnClickListener(v -> setDeviceFilter(true));
         findViewById(R.id.nnyc_recent_connect).setOnClickListener(v -> {
-            ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
-            if (isReady(recent)) doDesktop(recent.details);
+            ComputerObject featured = getFeaturedDevice();
+            if (isReady(featured)) doDesktop(featured.details);
+        });
+        findViewById(R.id.nnyc_recent_manage).setOnClickListener(v -> {
+            ComputerObject featured = getFeaturedDevice();
+            if (featured != null) showDeviceMenu(v, featured);
         });
         helpButton.setOnClickListener(new OnClickListener() {
             @Override
@@ -225,31 +233,63 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 && host.details.pairState == PairState.PAIRED;
     }
 
+    private ComputerObject getFeaturedDevice() {
+        ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
+        if (recent != null && (!onlineOnly || recent.details.state == ComputerDetails.State.ONLINE)) {
+            return recent;
+        }
+        if (pcGridAdapter.savedCount() == 1 && pcGridAdapter.getCount() == 1) {
+            ComputerObject only = pcGridAdapter.getItem(0);
+            if (isReady(only)) return only;
+        }
+        return null;
+    }
+
     private void refreshDeviceSummary() {
         int saved = pcGridAdapter.savedCount();
+        ComputerObject featured = getFeaturedDevice();
+        int minimumHeight = saved > 1 ? 500 : 380;
+        boolean showFeatured = featured != null && getResources().getConfiguration().screenHeightDp >= minimumHeight;
+        boolean featureOnly = showFeatured && saved == 1 && isReady(featured);
         ((TextView) findViewById(R.id.nnyc_home_counts)).setText(getString(
                 R.string.nnyc_device_counts, pcGridAdapter.onlineCount(), saved));
-        findViewById(R.id.nnyc_device_filters).setVisibility(saved == 0 ? View.GONE : View.VISIBLE);
+        findViewById(R.id.nnyc_device_filters).setVisibility(saved == 0 || featureOnly ? View.GONE : View.VISIBLE);
         findViewById(R.id.nnyc_filter_all).setSelected(!onlineOnly);
         findViewById(R.id.nnyc_filter_online).setSelected(onlineOnly);
+        findViewById(R.id.pcFragmentContainer).setVisibility(featureOnly ? View.GONE : View.VISIBLE);
         noPcFoundLayout.setVisibility(pcGridAdapter.getCount() == 0 ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.nnyc_empty_hint)).setText(onlineOnly
                 ? R.string.nnyc_no_online_devices : R.string.nnyc_empty_devices);
         ((Button) findViewById(R.id.nnyc_empty_add)).setText(onlineOnly
                 ? R.string.nnyc_show_all_devices : R.string.nnyc_add_device);
 
-        ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
-        boolean showRecent = recent != null && getResources().getConfiguration().screenHeightDp >= 400;
-        findViewById(R.id.nnyc_recent_host).setVisibility(showRecent ? View.VISIBLE : View.GONE);
-        if (showRecent) {
-            ((TextView) findViewById(R.id.nnyc_recent_name)).setText(recent.details.name);
-            Button connect = findViewById(R.id.nnyc_recent_connect);
-            boolean ready = isReady(recent);
-            connect.setText(ready ? R.string.nnyc_open_desktop
-                    : recent.details.state == ComputerDetails.State.OFFLINE ? R.string.pcview_menu_header_offline
-                    : recent.details.state == ComputerDetails.State.UNKNOWN ? R.string.pcview_menu_header_unknown
-                    : R.string.nnyc_pair_device);
-            connect.setEnabled(ready);
+        View card = findViewById(R.id.nnyc_recent_host);
+        card.setVisibility(showFeatured ? View.VISIBLE : View.GONE);
+        View home = findViewById(R.id.nnyc_home_root);
+        int featuredWidth = getResources().getDimensionPixelSize(R.dimen.nnyc_feature_width);
+        updateLayoutWidth(home, featureOnly && featuredWidth != 0
+                ? featuredWidth + home.getPaddingStart() + home.getPaddingEnd() : ViewGroup.LayoutParams.MATCH_PARENT);
+        if (!showFeatured) return;
+        updateLayoutWidth(card, featuredWidth == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : featuredWidth);
+
+        ((TextView) findViewById(R.id.nnyc_recent_title)).setText(featured.details.uuid.equals(recentHostUuid)
+                ? R.string.nnyc_recent_title : R.string.nnyc_quick_connect);
+        ((TextView) findViewById(R.id.nnyc_recent_name)).setText(featured.details.name);
+        boolean ready = isReady(featured);
+        int status = switch (featured.details.state) {
+            case ONLINE -> ready ? R.string.nnyc_status_connected : R.string.nnyc_status_needs_pairing;
+            case OFFLINE -> R.string.pcview_menu_header_offline;
+            case UNKNOWN -> R.string.pcview_menu_header_unknown;
+        };
+        ((TextView) findViewById(R.id.nnyc_recent_status)).setText(status);
+        findViewById(R.id.nnyc_recent_connect).setVisibility(ready ? View.VISIBLE : View.GONE);
+    }
+
+    private static void updateLayoutWidth(View view, int width) {
+        ViewGroup.LayoutParams layout = view.getLayoutParams();
+        if (layout.width != width) {
+            layout.width = width;
+            view.setLayoutParams(layout);
         }
     }
 
