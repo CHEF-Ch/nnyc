@@ -79,6 +79,11 @@ public class NvHTTP {
     
     private OkHttpClient httpClientLongConnectTimeout;
     private OkHttpClient httpClientLongConnectNoReadTimeout;
+    private android.os.CancellationSignal pairingWait;
+
+    public void setPairingWaitCancellation(android.os.CancellationSignal signal) {
+        pairingWait = signal;
+    }
     private OkHttpClient httpClientShortConnectTimeout;
 
     private X509TrustManager defaultTrustManager;
@@ -428,9 +433,21 @@ public class NvHTTP {
     // The initial pair query does require outside action (user entering a PIN) but subsequent pairing
     // queries do not.
     private ResponseBody openHttpConnection(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
+        return openHttpConnection(client, baseUrl, path, query, null);
+    }
+
+    private ResponseBody openHttpConnection(OkHttpClient client, HttpUrl baseUrl, String path, String query,
+                                             android.os.CancellationSignal cancel) throws IOException {
         HttpUrl completeUrl = getCompleteUrl(baseUrl, path, query);
         Request request = new Request.Builder().url(completeUrl).get().build();
-        Response response = performAndroidTlsHack(client).newCall(request).execute();
+        okhttp3.Call call = performAndroidTlsHack(client).newCall(request);
+        if (cancel != null) cancel.setOnCancelListener(call::cancel);
+        Response response;
+        try {
+            response = call.execute();
+        } finally {
+            if (cancel != null) cancel.setOnCancelListener(null);
+        }
 
         ResponseBody body = response.body();
         
@@ -456,8 +473,13 @@ public class NvHTTP {
     }
 
     private String openHttpConnectionToString(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
+        return openHttpConnectionToString(client, baseUrl, path, query, null);
+    }
+
+    private String openHttpConnectionToString(OkHttpClient client, HttpUrl baseUrl, String path, String query,
+                                              android.os.CancellationSignal cancel) throws IOException {
         try {
-            ResponseBody resp = openHttpConnection(client, baseUrl, path, query);
+            ResponseBody resp = openHttpConnection(client, baseUrl, path, query, cancel);
             String respString = resp.string();
             resp.close();
 
@@ -716,7 +738,7 @@ public class NvHTTP {
         }
         return openHttpConnectionToString(pairingClient,
                 baseUrlHttp, "pair", "devicename=" + android.net.Uri.encode(deviceName)
-                        + "&updateState=1&" + additionalArguments);
+                        + "&updateState=1&" + additionalArguments, enableReadTimeout ? null : pairingWait);
     }
 
     String executePairingChallenge() throws HostHttpResponseException, IOException {

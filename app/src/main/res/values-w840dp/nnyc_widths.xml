@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="nnyc_card_width">310dp</dimen>
+    <dimen name="nnyc_controls_width">400dp</dimen>
+</resources>

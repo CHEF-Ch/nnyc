@@ -26,9 +26,9 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.Spinner;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ListView;
 
 import com.limelight.LimeLog;
 import com.limelight.PcView;
@@ -42,7 +42,11 @@ import java.util.Arrays;
 
 public class StreamSettings extends Activity {
     private static final String GROUP = "settings-group";
+    private static final int[] GROUP_LABELS = { R.string.nnyc_settings_av, R.string.nnyc_settings_input,
+            R.string.nnyc_settings_experience, R.string.category_advanced_settings };
     private int activeGroup;
+    private int[] firstRows = new int[GROUP_LABELS.length];
+    private int[] rowOffsets = new int[GROUP_LABELS.length];
     private PreferenceConfiguration previousPrefs;
     private int previousDisplayPixelCount;
 
@@ -71,34 +75,70 @@ public class StreamSettings extends Activity {
 
         setContentView(R.layout.activity_stream_settings);
         UiHelper.notifyNewRootView(this);
+        UiHelper.styleDeviceBars(this);
 
         activeGroup = savedInstanceState == null ? 0 : savedInstanceState.getInt(GROUP);
         findViewById(R.id.nnyc_settings_back).setOnClickListener(v -> onBackPressed());
-        Spinner categories = findViewById(R.id.nnyc_settings_groups);
-        String[] labels = {
-                getString(R.string.nnyc_settings_av), getString(R.string.nnyc_settings_input),
-                getString(R.string.nnyc_settings_experience), getString(R.string.category_advanced_settings)
-        };
-        ArrayAdapter<String> nav = new ArrayAdapter<>(this, R.layout.nnyc_settings_group, labels);
-        nav.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        categories.setAdapter(nav);
-        categories.setSelection(activeGroup);
-        categories.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (position != activeGroup) {
-                    activeGroup = position;
-                    reloadSettings();
-                }
-            }
+        if (savedInstanceState != null && savedInstanceState.getIntArray("firstRows") != null
+                && savedInstanceState.getIntArray("rowOffsets") != null) {
+            firstRows = savedInstanceState.getIntArray("firstRows");
+            rowOffsets = savedInstanceState.getIntArray("rowOffsets");
+        }
+        buildGroupNavigation();
+    }
 
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) { }
-        });
+    private void buildGroupNavigation() {
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 840;
+        findViewById(R.id.nnyc_settings_side).setVisibility(wide ? View.VISIBLE : View.GONE);
+        findViewById(R.id.nnyc_settings_top).setVisibility(wide ? View.GONE : View.VISIBLE);
+        LinearLayout side = findViewById(R.id.nnyc_settings_side_items);
+        LinearLayout top = findViewById(R.id.nnyc_settings_top_items);
+        side.removeAllViews();
+        top.removeAllViews();
+        LinearLayout items = wide ? side : top;
+        for (int i = 0; i < GROUP_LABELS.length; i++) {
+            final int group = i;
+            Button button = (Button) getLayoutInflater().inflate(R.layout.nnyc_settings_nav_button, items, false);
+            button.setText(GROUP_LABELS[i]);
+            if (wide) button.getLayoutParams().width = ViewGroup.LayoutParams.MATCH_PARENT;
+            items.addView(button);
+            button.setOnClickListener(v -> {
+                if (activeGroup == group) return;
+                rememberGroupPosition();
+                activeGroup = group;
+                highlightGroup(items);
+                reloadSettings();
+            });
+        }
+        highlightGroup(items);
+    }
+
+    private void highlightGroup(LinearLayout items) {
+        for (int i = 0; i < items.getChildCount(); i++) {
+            Button button = (Button) items.getChildAt(i);
+            boolean selected = i == activeGroup;
+            button.setSelected(selected);
+            button.setBackgroundResource(selected ? R.drawable.nnyc_primary_action : R.drawable.nnyc_secondary_action);
+            button.setTextColor(androidx.core.content.ContextCompat.getColor(this,
+                    selected ? R.color.nnyc_home_surface : R.color.nnyc_home_action));
+        }
+    }
+
+    private void rememberGroupPosition() {
+        android.app.Fragment fragment = getFragmentManager().findFragmentById(R.id.stream_settings);
+        if (fragment == null || fragment.getView() == null || fragment.getArguments() == null) return;
+        ListView list = fragment.getView().findViewById(android.R.id.list);
+        if (list == null || list.getChildCount() == 0) return;
+        int group = fragment.getArguments().getInt(GROUP);
+        firstRows[group] = list.getFirstVisiblePosition();
+        rowOffsets[group] = list.getChildAt(0).getTop() - list.getPaddingTop();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
+        rememberGroupPosition();
+        state.putIntArray("firstRows", firstRows);
+        state.putIntArray("rowOffsets", rowOffsets);
         state.putInt(GROUP, activeGroup);
         super.onSaveInstanceState(state);
     }
@@ -124,6 +164,8 @@ public class StreamSettings extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        buildGroupNavigation();
+        UiHelper.styleDeviceBars(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Display.Mode mode = getWindowManager().getDefaultDisplay().getMode();
@@ -303,6 +345,14 @@ public class StreamSettings extends Activity {
         public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
             View view = super.onCreateView(inflater, container, savedInstanceState);
             UiHelper.applyStatusBarPadding(view);
+            ListView list = view.findViewById(android.R.id.list);
+            int group = getArguments().getInt(GROUP);
+            if (list != null) list.post(() -> {
+                if (!isAdded() || getView() != view) return;
+                StreamSettings activity = (StreamSettings) getActivity();
+                if (activity.activeGroup == group)
+                    list.setSelectionFromTop(activity.firstRows[group], activity.rowOffsets[group]);
+            });
             return view;
         }
 
@@ -465,7 +515,7 @@ public class StreamSettings extends Activity {
 
                 // This must be called to do runtime initialization before calling functions that evaluate
                 // decoder lists.
-                MediaCodecHelper.initialize(getContext(), GlPreferences.readPreferences(getContext()).glRenderer);
+                MediaCodecHelper.initialize(getContext(), GlPreferences.forDecoder(getContext()).glRenderer);
 
                 MediaCodecInfo avcDecoder = MediaCodecHelper.findProbableSafeDecoder("video/avc", -1);
                 MediaCodecInfo hevcDecoder = MediaCodecHelper.findProbableSafeDecoder("video/hevc", -1);

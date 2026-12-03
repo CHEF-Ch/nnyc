@@ -299,6 +299,8 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         }
 
         UiHelper.notifyNewRootView(this);
+        UiHelper.styleDeviceBars(this);
+        findViewById(R.id.nnyc_apps_back).setOnClickListener(v -> onBackPressed());
 
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
         uuidString = getIntent().getStringExtra(UUID_EXTRA);

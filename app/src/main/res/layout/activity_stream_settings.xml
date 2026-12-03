@@ -29,23 +29,42 @@
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
-    <Spinner
-        android:id="@+id/nnyc_settings_groups"
+    <HorizontalScrollView
+        android:id="@+id/nnyc_settings_top"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="52dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/nnyc_device_card"
-        android:contentDescription="@string/nnyc_settings_group"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" />
+        android:fillViewport="true">
+        <LinearLayout
+            android:id="@+id/nnyc_settings_top_items"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
-    <FrameLayout
-        android:id="@+id/stream_settings"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="?android:attr/colorBackground" />
+        android:orientation="horizontal">
+        <ScrollView
+            android:id="@+id/nnyc_settings_side"
+            android:layout_width="200dp"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/nnyc_settings_side_items"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="8dp"
+                android:orientation="vertical" />
+        </ScrollView>
+        <FrameLayout
+            android:id="@+id/stream_settings"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:background="?android:attr/colorBackground" />
+    </LinearLayout>
 </LinearLayout>

@@ -172,6 +172,19 @@ public class UiHelper {
         }
     }
 
+    public static void styleDeviceBars(Activity activity) {
+        boolean light = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                != Configuration.UI_MODE_NIGHT_YES;
+        android.view.Window window = activity.getWindow();
+        int background = androidx.core.content.ContextCompat.getColor(activity, com.limelight.R.color.nnyc_home_background);
+        if (Build.VERSION.SDK_INT >= 23) window.setStatusBarColor(background);
+        if (Build.VERSION.SDK_INT >= 26) window.setNavigationBarColor(background);
+        androidx.core.view.WindowInsetsControllerCompat controller =
+                androidx.core.view.WindowCompat.getInsetsController(window, window.getDecorView());
+        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightNavigationBars(light);
+    }
+
     public static void showDecoderCrashDialog(Activity activity) {
         final SharedPreferences prefs = activity.getSharedPreferences("DecoderTombstone", 0);
         final int crashCount = prefs.getInt("CrashCount", 0);

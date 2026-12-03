@@ -37,7 +37,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.res.Configuration;
-import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -56,8 +55,6 @@ import android.widget.AdapterView.AdapterContextMenuInfo;
 
 import org.xmlpull.v1.XmlPullParserException;
 
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.opengles.GL10;
 
 public class PcView extends Activity implements AdapterFragmentCallbacks {
     private View noPcFoundLayout;
@@ -67,8 +64,11 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private AssistedPairingCode pendingPairCode;
     private String pendingPairHost;
     public static final String EXPECTED_HOST = "expected-pair-host";
+    private String menuHostUuid;
     private boolean desktopLaunchPending;
     private boolean pairingInProgress;
+    private android.app.AlertDialog pairDialog;
+    private android.os.CancellationSignal pairCancellation;
     private String openDesktopAfterPairing;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
@@ -134,6 +134,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         setContentView(R.layout.activity_pc_view);
 
         UiHelper.notifyNewRootView(this);
+        UiHelper.styleDeviceBars(this);
 
         // Allow floating expanded PiP overlays while browsing PCs
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -164,6 +165,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 startActivityForResult(i, ADD_HOST_REQUEST);
             }
         });
+        findViewById(R.id.nnyc_empty_add).setOnClickListener(v -> addComputerButton.performClick());
         helpButton.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -200,43 +202,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // between binding to CMS and onResume()
         inForeground = true;
 
-        // Create a GLSurfaceView to fetch GLRenderer unless we have
-        // a cached result already.
-        final GlPreferences glPrefs = GlPreferences.readPreferences(this);
-        if (!glPrefs.savedFingerprint.equals(Build.FINGERPRINT) || glPrefs.glRenderer.isEmpty()) {
-            GLSurfaceView surfaceView = new GLSurfaceView(this);
-            surfaceView.setRenderer(new GLSurfaceView.Renderer() {
-                @Override
-                public void onSurfaceCreated(GL10 gl10, EGLConfig eglConfig) {
-                    // Save the GLRenderer string so we don't need to do this next time
-                    glPrefs.glRenderer = gl10.glGetString(GL10.GL_RENDERER);
-                    glPrefs.savedFingerprint = Build.FINGERPRINT;
-                    glPrefs.writePreferences();
-
-                    LimeLog.info("Fetched GL Renderer: " + glPrefs.glRenderer);
-
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            completeOnCreate();
-                        }
-                    });
-                }
-
-                @Override
-                public void onSurfaceChanged(GL10 gl10, int i, int i1) {
-                }
-
-                @Override
-                public void onDrawFrame(GL10 gl10) {
-                }
-            });
-            setContentView(surfaceView);
-        }
-        else {
-            LimeLog.info("Cached GL Renderer: " + glPrefs.glRenderer);
-            completeOnCreate();
-        }
+        completeOnCreate();
+        GlPreferences.refreshRendererAsync(getApplicationContext());
     }
 
     private void completeOnCreate() {
@@ -308,6 +275,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     @Override
     public void onDestroy() {
+        if (pairCancellation != null) pairCancellation.cancel();
+        if (pairDialog != null) pairDialog.dismiss();
         super.onDestroy();
 
         if (managerBinder != null) {
@@ -351,6 +320,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 
         AdapterContextMenuInfo info = (AdapterContextMenuInfo) menuInfo;
         ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(info.position);
+
+        menuHostUuid = computer.details.uuid;
 
         // Add a header with PC status details
         menu.clearHeader();
@@ -449,10 +420,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private void doPair(ComputerDetails computer) {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(computer.name)
-                .setMessage(R.string.nnyc_pair_methods)
-                .setPositiveButton(R.string.nnyc_pair_by_code, (dialog, which) -> startActivityForResult(
-                        new Intent(this, AddComputerManually.class).putExtra(EXPECTED_HOST, computer.uuid), ADD_HOST_REQUEST))
-                .setNeutralButton(R.string.nnyc_pair_by_pin, (dialog, which) -> doPair(computer, null))
+                .setItems(new CharSequence[] { getText(R.string.nnyc_pair_by_code), getText(R.string.nnyc_pair_by_pin) },
+                        (dialog, which) -> {
+                            if (which == 0) startActivityForResult(new Intent(this, AddComputerManually.class)
+                                    .putExtra(EXPECTED_HOST, computer.uuid), ADD_HOST_REQUEST);
+                            else doPair(computer, null);
+                        })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
@@ -471,6 +444,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }
 
         pairingInProgress = true;
+        final android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+        pairCancellation = cancellation;
+        final ComputerManagerService.ComputerManagerBinder binder = managerBinder;
         Toast.makeText(this, R.string.pairing, Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override
@@ -483,7 +459,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     stopComputerUpdates(true);
 
                     httpConn = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(computer),
-                            computer.httpsPort, managerBinder.getUniqueId(), computer.serverCert,
+                            computer.httpsPort, binder.getUniqueId(), computer.serverCert,
                             PlatformBinding.getCryptoProvider(PcView.this));
                     if (httpConn.getPairState() == PairState.PAIRED) {
                         // Don't display any toast, but open the app list
@@ -495,7 +471,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         String prompt = code == null
                                 ? getString(R.string.pair_pairing_msg) + " " + pin + "\n\n" + getString(R.string.nnyc_pin_in_host)
                                 : getString(R.string.nnyc_pair_waiting_for_host);
-                        Dialog.displayDialog(PcView.this, getString(R.string.pair_pairing_title), prompt, false);
+                        httpConn.setPairingWaitCancellation(cancellation);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed() || cancellation.isCanceled()) return;
+                            pairDialog = new android.app.AlertDialog.Builder(PcView.this)
+                                    .setTitle(R.string.pair_pairing_title).setMessage(prompt)
+                                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> cancellation.cancel())
+                                    .setOnCancelListener(dialog -> cancellation.cancel()).create();
+                            pairDialog.setCanceledOnTouchOutside(false);
+                            pairDialog.show();
+                        });
                         PairingManager pm = httpConn.getPairingManager();
                         String serverInfo = httpConn.getServerInfo(true);
                         PairState pairState = code == null ? pm.pair(serverInfo, pin)
@@ -520,11 +505,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             success = true;
 
                             // Pin this certificate for later HTTPS use
-                            managerBinder.getComputer(computer.uuid).serverCert = pm.getPairedCert();
+                            ComputerDetails paired = binder.getComputer(computer.uuid);
+                            if (paired != null) paired.serverCert = pm.getPairedCert();
 
                             // Invalidate reachability information after pairing to force
                             // a refresh before reading pair state again
-                            managerBinder.invalidateStateForComputer(computer.uuid);
+                            binder.invalidateStateForComputer(computer.uuid);
                         }
                         else {
                             // Should be no other values
@@ -540,7 +526,6 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     message = e.getMessage();
                 }
 
-                Dialog.closeDialogs();
 
                 final String toastMessage = message;
                 final boolean toastSuccess = success;
@@ -548,7 +533,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     @Override
                     public void run() {
                         pairingInProgress = false;
+                        pairCancellation = null;
+                        if (pairDialog != null) {
+                            pairDialog.dismiss();
+                            pairDialog = null;
+                        }
                         if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (cancellation.isCanceled()) {
+                            startComputerUpdates();
                             return;
                         }
                         if (toastMessage != null) {
@@ -734,8 +728,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     @Override
     public boolean onContextItemSelected(MenuItem item) {
-        AdapterContextMenuInfo info = (AdapterContextMenuInfo) item.getMenuInfo();
-        final ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(info.position);
+        final ComputerObject computer = pcGridAdapter.findByUuid(menuHostUuid);
+        if (computer == null) return super.onContextItemSelected(item);
         switch (item.getItemId()) {
             case PAIR_ID:
                 doPair(computer.details);
@@ -853,17 +847,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
     
     private void updateComputer(ComputerDetails details) {
-        ComputerObject existingEntry = null;
-
-        for (int i = 0; i < pcGridAdapter.getCount(); i++) {
-            ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(i);
-
-            // Check if this is the same computer
-            if (details.uuid.equals(computer.details.uuid)) {
-                existingEntry = computer;
-                break;
-            }
-        }
+        ComputerObject existingEntry = pcGridAdapter.findByUuid(details.uuid);
 
         if (existingEntry != null) {
             // Replace the information in the existing entry

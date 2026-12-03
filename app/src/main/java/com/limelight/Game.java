@@ -365,7 +365,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         // Initialize the MediaCodec helper before creating the decoder
-        GlPreferences glPrefs = GlPreferences.readPreferences(this);
+        GlPreferences glPrefs = GlPreferences.forDecoder(this);
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
 
         // Check if the user has enabled HDR
@@ -1682,7 +1682,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         View parent = (View) sessionTools.getParent();
         Rect bounds = sessionControlBounds(parent);
         int margin = sessionDp(14);
-        int width = Math.max(1, Math.min(sessionDp(356), bounds.width() - margin * 2));
+        int width = Math.max(1, Math.min(getResources().getDimensionPixelSize(R.dimen.nnyc_controls_width), bounds.width() - margin * 2));
         int maxHeight = Math.max(1, bounds.height() - margin * 2);
         PopupWindow popup = new PopupWindow(panel, width, 0, true);
         configureSessionPages(panel, popup, width, maxHeight);

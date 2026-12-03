@@ -298,6 +298,7 @@ public class AddComputerManually extends Activity {
         setContentView(R.layout.activity_add_computer_manually);
 
         UiHelper.notifyNewRootView(this);
+        UiHelper.styleDeviceBars(this);
 
         this.hostText = findViewById(R.id.hostTextView);
         findViewById(R.id.nnyc_add_back).setOnClickListener(v -> finish());
@@ -362,6 +363,7 @@ public class AddComputerManually extends Activity {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        UiHelper.styleDeviceBars(this);
         sizeFormForWindow();
     }
 

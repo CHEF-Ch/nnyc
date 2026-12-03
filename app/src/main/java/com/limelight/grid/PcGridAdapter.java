@@ -13,7 +13,6 @@ import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.preferences.PreferenceConfiguration;
 
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.function.Consumer;
 
@@ -40,16 +39,29 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     public void addComputer(PcView.ComputerObject computer) {
         itemList.add(computer);
-        sortList();
     }
 
-    private void sortList() {
-        Collections.sort(itemList, new Comparator<PcView.ComputerObject>() {
-            @Override
-            public int compare(PcView.ComputerObject lhs, PcView.ComputerObject rhs) {
-                return lhs.details.name.toLowerCase().compareTo(rhs.details.name.toLowerCase());
-            }
-        });
+    private static int priority(PcView.ComputerObject host) {
+        ComputerDetails d = host.details;
+        if (d.state == ComputerDetails.State.UNKNOWN) return 3;
+        if (d.state != ComputerDetails.State.ONLINE) return 4;
+        if (d.pairState != PairingManager.PairState.PAIRED) return 2;
+        return d.runningGameId != 0 ? 0 : 1;
+    }
+
+    @Override
+    public void notifyDataSetChanged() {
+        itemList.sort(Comparator.comparingInt(PcGridAdapter::priority)
+                .thenComparing(host -> host.details.name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(host -> host.details.uuid));
+        super.notifyDataSetChanged();
+    }
+
+    public PcView.ComputerObject findByUuid(String uuid) {
+        for (PcView.ComputerObject host : itemList) {
+            if (host.details.uuid.equals(uuid)) return host;
+        }
+        return null;
     }
 
     public boolean removeComputer(PcView.ComputerObject computer) {
