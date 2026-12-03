@@ -152,6 +152,10 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:theme="@style/NnycSettingsTheme" />
         <activity
+            android:name=".devicetools.PrivacyLibraryActivity"
+            android:exported="false"
+            android:theme="@style/NnycSettingsTheme" />
+        <activity
             android:name=".Game"
             android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection"

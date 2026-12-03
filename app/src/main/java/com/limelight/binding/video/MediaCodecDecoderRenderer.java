@@ -1385,36 +1385,29 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 lastTwo.add(lastWindowVideoStats);
                 lastTwo.add(activeWindowVideoStats);
                 VideoStatsFps fps = lastTwo.getFps();
-                String decoder;
-
-                if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H264) != 0) {
-                    decoder = avcDecoder.getName();
-                } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0) {
-                    decoder = hevcDecoder.getName();
-                } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0) {
-                    decoder = av1Decoder.getName();
-                } else {
-                    decoder = "(unknown)";
-                }
-
-                float decodeTimeMs = (float)lastTwo.decoderTimeMs / lastTwo.totalFramesReceived;
                 long rttInfo = MoonBridge.getEstimatedRttInfo();
-                StringBuilder sb = new StringBuilder();
-                sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_decoder, decoder)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_incomingfps, fps.receivedFps)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_renderingfps, fps.renderedFps)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_netdrops,
-                        (float)lastTwo.framesLost / lastTwo.totalFrames * 100)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_netlatency,
-                        (int)(rttInfo >> 32), (int)rttInfo)).append('\n');
-                if (lastTwo.framesWithHostProcessingLatency > 0) {
-                    sb.append(context.getString(R.string.perf_overlay_hostprocessinglatency,
-                            (float)lastTwo.minHostProcessingLatency / 10,
-                            (float)lastTwo.maxHostProcessingLatency / 10,
-                            (float)lastTwo.totalHostProcessingLatency / 10 / lastTwo.framesWithHostProcessingLatency)).append('\n');
+                String codec = (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H264) != 0 ? "H.264"
+                        : (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0 ? "HEVC"
+                        : (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0 ? "AV1" : "";
+                StringBuilder sb = new StringBuilder(context.getString(R.string.nnyc_stats_fps, fps.renderedFps));
+                String separator = "   ·   ";
+                if (rttInfo != -1) {
+                    sb.append(separator).append(context.getString(R.string.nnyc_stats_rtt, (int)(rttInfo >> 32)));
                 }
-                sb.append(context.getString(R.string.perf_overlay_dectime, decodeTimeMs));
+                if (lastTwo.totalFramesReceived > 0) {
+                    sb.append(separator).append(context.getString(R.string.nnyc_stats_decode,
+                            (float)lastTwo.decoderTimeMs / lastTwo.totalFramesReceived));
+                }
+                if (lastTwo.totalFrames > 0) {
+                    sb.append(separator).append(context.getString(R.string.nnyc_stats_loss,
+                            (float)lastTwo.framesLost / lastTwo.totalFrames * 100));
+                }
+                if (lastTwo.framesWithHostProcessingLatency > 0) {
+                    sb.append(separator).append(context.getString(R.string.nnyc_stats_host,
+                            (float)lastTwo.totalHostProcessingLatency / 10 / lastTwo.framesWithHostProcessingLatency));
+                }
+                sb.append(separator).append(initialWidth).append(" × ").append(initialHeight);
+                if (!codec.isEmpty()) sb.append(separator).append(codec);
                 perfListener.onPerfUpdate(sb.toString());
             }
 

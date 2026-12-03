@@ -1,4 +1,9 @@
 <resources>
+    <string name="nnyc_stats_fps">%1$.1f FPS</string>
+    <string name="nnyc_stats_rtt">Network %1$d ms</string>
+    <string name="nnyc_stats_decode">Decode %1$.1f ms</string>
+    <string name="nnyc_stats_loss">Loss %1$.1f%%</string>
+    <string name="nnyc_stats_host">Host %1$.1f ms</string>
     <string name="nnyc_open_desktop">Open desktop</string>
     <string name="nnyc_finding_desktop">Finding the desktop on %1$s…</string>
     <string name="nnyc_desktop_unavailable">Desktop unavailable. Choose an app to continue.</string>

@@ -2,25 +2,46 @@ using System.Runtime.InteropServices;
 
 namespace NnycHost;
 
-internal sealed class PrivacyCurtain(Form owner) : IDisposable
+internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensavers) : IDisposable
 {
     internal const int HotkeyId = 862;
     private const uint ExcludeFromCapture = 0x11;
     private readonly List<CurtainWindow> windows = [];
     private DateTimeOffset expires;
     private bool preview;
+    private bool streamLease;
+    private Bitmap? picture;
+    private static readonly TimeSpan StreamTimeout = TimeSpan.FromSeconds(60);
 
     internal string Dispatch(string operation)
     {
         CheckLease();
         switch (operation)
         {
+            case "privacy-on":
+                if (windows.Count == 0) StartCover();
+                preview = false;
+                streamLease = true;
+                expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
+                break;
+            case "privacy-renew":
+                if (windows.Count != 0 && streamLease) expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
+                break;
+            case "privacy-refresh":
+                if (windows.Count != 0) ReloadPicture();
+                break;
             case "privacy-test":
-                if (windows.Count == 0) StartPreview();
+                if (windows.Count == 0)
+                {
+                    StartCover();
+                    preview = true;
+                    expires = DateTimeOffset.UtcNow.AddSeconds(20);
+                }
                 break;
             case "privacy-keep":
                 if (windows.Count == 0) throw new InvalidOperationException("预览已结束，请重新开始。");
                 preview = false;
+                streamLease = false;
                 expires = DateTimeOffset.UtcNow.AddMinutes(15);
                 break;
             case "privacy-off":
@@ -30,7 +51,7 @@ internal sealed class PrivacyCurtain(Form owner) : IDisposable
         return windows.Count == 0 ? "off" : preview ? "trial" : "on";
     }
 
-    private void StartPreview()
+    private void StartCover()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             throw new InvalidOperationException("隐私屏保需要 Windows 10 2004 或更新版本。");
@@ -38,21 +59,29 @@ internal sealed class PrivacyCurtain(Form owner) : IDisposable
             throw new InvalidOperationException("无法注册本机恢复键 Ctrl+Alt+P，请先退出占用该快捷键的软件。");
         try
         {
+            picture = screensavers.LoadSelected();
             foreach (Screen screen in Screen.AllScreens)
             {
                 var curtain = new CurtainWindow(screen.Bounds);
                 windows.Add(curtain);
+                curtain.SetPicture(picture);
                 curtain.ShowCover();
             }
             if (windows.Count == 0) throw new InvalidOperationException("没有可用的显示输出。");
-            preview = true;
-            expires = DateTimeOffset.UtcNow.AddSeconds(20);
         }
         catch
         {
             Dispose();
             throw;
         }
+    }
+
+    private void ReloadPicture()
+    {
+        Bitmap? next = screensavers.LoadSelected();
+        foreach (CurtainWindow window in windows) window.SetPicture(next);
+        picture?.Dispose();
+        picture = next;
     }
 
     internal void CheckLease()
@@ -75,24 +104,39 @@ internal sealed class PrivacyCurtain(Form owner) : IDisposable
         if (owner.IsHandleCreated) UnregisterHotKey(owner.Handle, HotkeyId);
         foreach (CurtainWindow window in windows) window.Dispose();
         windows.Clear();
+        picture?.Dispose();
+        picture = null;
+        streamLease = preview = false;
     }
 
     private sealed class CurtainWindow : Form
     {
+        private readonly Label hint;
+
         internal CurtainWindow(Rectangle bounds)
         {
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
-            BackColor = Color.FromArgb(19, 31, 36);
+            BackColor = Color.FromArgb(28, 32, 38);
+            BackgroundImageLayout = ImageLayout.Zoom;
             Bounds = bounds;
-            Controls.Add(new Label
+            hint = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
                 Text = "nnyc 隐私屏保\r\n按 Ctrl + Alt + P 恢复显示", ForeColor = Color.White,
                 Font = new Font("Segoe UI", 20)
-            });
+            };
+            Controls.Add(hint);
+        }
+
+        internal void SetPicture(Image? picture)
+        {
+            BackgroundImage = picture;
+            hint.Dock = picture == null ? DockStyle.Fill : DockStyle.Bottom;
+            if (picture != null) hint.Height = 74;
+            hint.BackColor = BackColor;
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -111,7 +155,7 @@ internal sealed class PrivacyCurtain(Form owner) : IDisposable
         internal void ShowCover()
         {
             if (!ApplyCaptureExclusion())
-                throw new InvalidOperationException("当前显示环境无法排除屏保的捕获，已取消预览。");
+                throw new InvalidOperationException("当前显示环境无法从捕获中排除屏保，已恢复本机画面。");
             Show();
         }
 

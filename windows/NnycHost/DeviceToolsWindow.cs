@@ -6,6 +6,7 @@ internal sealed class DeviceToolsWindow : Form
 {
     private readonly IPAddress address;
     private readonly PrivacyCurtain curtain;
+    private readonly PrivacyScreensavers screensavers = new(Path.Combine(AppContext.BaseDirectory, "screensavers"));
     private readonly StatusLabel status = new();
     private readonly Button start = new() { Text = "启用设备工具", AutoSize = true };
     private readonly Button choose = new() { Text = "更换共享文件夹", AutoSize = true };
@@ -17,7 +18,7 @@ internal sealed class DeviceToolsWindow : Form
     internal DeviceToolsWindow(IPAddress address)
     {
         this.address = address;
-        curtain = new PrivacyCurtain(this);
+        curtain = new PrivacyCurtain(this, screensavers);
         Text = "nnyc · 设备工具";
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
@@ -75,7 +76,7 @@ internal sealed class DeviceToolsWindow : Form
             try
             {
                 server = new DeviceToolsServer(address, folder, DispatchPrivacyAsync,
-                    certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer));
+                    certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), screensavers: screensavers);
             }
             catch { certificate.Dispose(); throw; }
             status.Text = $"已配对的设备可直接使用隐私屏和文件传输。\r\n共享文件夹：{folder}";

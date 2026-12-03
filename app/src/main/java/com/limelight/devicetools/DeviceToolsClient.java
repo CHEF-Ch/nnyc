@@ -29,6 +29,7 @@ import javax.net.ssl.X509KeyManager;
 
 public final class DeviceToolsClient implements AutoCloseable {
     static final long MAX_FILE = 256L * 1024 * 1024;
+    static final long MAX_SCREENSAVER = 16L * 1024 * 1024;
     private static final int MAX_FRAME = 64 * 1024;
     private static final String STORE = "nnyc-device-tools-hosts";
     private static final int PORT = 48091;
@@ -52,21 +53,35 @@ public final class DeviceToolsClient implements AutoCloseable {
     }
 
     public JSONObject command(String operation) throws Exception {
+        return command(operation, null);
+    }
+
+    public JSONObject command(String operation, String name) throws Exception {
+        JSONObject header = request(operation);
+        if (name != null) header.put("name", name);
         try (SSLSocket socket = connect()) {
-            writeFrame(new DataOutputStream(socket.getOutputStream()), request(operation));
+            writeFrame(new DataOutputStream(socket.getOutputStream()), header);
             return readFrame(new DataInputStream(socket.getInputStream()));
         }
     }
 
     void upload(File staged, String name, String hash) throws Exception {
+        upload("upload", staged, name, hash, MAX_FILE);
+    }
+
+    JSONObject uploadScreensaver(File staged, String name, String hash) throws Exception {
+        return upload("privacy-upload", staged, name, hash, MAX_SCREENSAVER);
+    }
+
+    private JSONObject upload(String operation, File staged, String name, String hash, long limit) throws Exception {
         try (SSLSocket socket = connect(); InputStream source = new FileInputStream(staged)) {
             var out = new DataOutputStream(socket.getOutputStream());
             var in = new DataInputStream(socket.getInputStream());
-            writeFrame(out, request("upload").put("name", name).put("size", staged.length()).put("sha256", hash));
+            writeFrame(out, request(operation).put("name", name).put("size", staged.length()).put("sha256", hash));
             readFrame(in);
-            copy(source, out, MAX_FILE, null);
+            copy(source, out, limit, null);
             out.flush();
-            readFrame(in);
+            return readFrame(in);
         }
     }
 

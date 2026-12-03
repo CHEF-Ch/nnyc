@@ -6,9 +6,11 @@
 
 ## 黑屏与隐私屏
 
-Pad 串流浮窗的「会话 → 隐私屏保预览」可试开 20 秒。确认 Pad 能看到画面并且可以操作后，可保留 15 分钟。Pad 可主动关闭，退出该次串流时也会尝试关闭。如果控制链路断开，主机到时自行撤下；本机快捷键 Ctrl+Alt+P 可随时退出。
+电脑运行 nnyc 的「允许控制本机」后，Pad 可从「串流浮窗 → 会话 → 隐私屏保」直接开启或关闭。屏保随当前串流保持开启。退出串流时会恢复显示，意外断连后最长约 60 秒自动恢复。本机可按 Ctrl+Alt+P 立即恢复。
 
-预览在 Windows 活动显示区域显示屏保，使用 [Windows 捕获排除 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)，并在 Windows API 报告失败时撤销。是否能继续串流取决于 Sunshine 的实际捕获后端。请用真实串流验证本地遮挡、Pad 画面、输入和退出恢复。系统级安全桌面及其他置顶软件可能影响遮挡。
+默认屏保是深色画面。Pad 的设备菜单提供「屏保图库」，可添加 PNG 或 JPEG 图片，单张上限 16 MiB。图片保存在 Windows 安装目录旁的 `screensavers` 文件夹。串流中可切换已添加的图片或恢复默认。若从串流菜单打开图库添加文件，当前串流会结束。
+
+屏保覆盖 Windows 当前显示区域，并通过 Windows API 从支持该功能的捕获中排除。系统级安全桌面及其他置顶程序可能影响覆盖效果。[Windows 捕获排除 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
 完整物理熄屏仍需单独验证虚拟输出拓扑。配置生成逻辑只接受已验证的虚拟显示目标，并保留全员断开后的恢复选项。参考 [Sunshine 显示配置](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2configuration.html#dd_configuration_option)。
 

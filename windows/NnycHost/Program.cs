@@ -34,6 +34,11 @@ internal static class Program
 
         if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() ? 0 : 3;
         if (args is ["--check-existing-service"]) return SetupInstall.ServicePresent ? 0 : 3;
+        if (args is ["--host"])
+        {
+            ApplicationConfiguration.Initialize();
+            return DesktopWindowLifetime.Run("host", () => new HostWindow());
+        }
 
         bool isSetup = SetupInstall.BundlePresent && (args is ["--install"] || (args.Length == 0 &&
             !string.Equals(Path.GetFileName(Environment.ProcessPath), "nnyc-host.exe", StringComparison.OrdinalIgnoreCase)));

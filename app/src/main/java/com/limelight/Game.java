@@ -32,6 +32,8 @@ import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
 import com.limelight.devicetools.DeviceToolsClient;
+import com.limelight.devicetools.PrivacyLibraryActivity;
+import com.limelight.devicetools.PrivacyScreensaverCatalog;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
@@ -100,6 +102,8 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Locale;
+import java.util.function.Consumer;
+import org.json.JSONObject;
 
 
 public class Game extends Activity implements SurfaceHolder.Callback,
@@ -143,7 +147,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private SpinnerDialog spinner;
     private boolean displayedFailureDialog = false;
     private boolean connecting = false;
-    private boolean connected = false;
+    private volatile boolean connected = false;
     private boolean autoEnterPip = false;
     private boolean surfaceCreated = false;
     private boolean attemptedConnection = false;
@@ -172,6 +176,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private View sessionTools;
     private PopupWindow sessionMenu;
     private volatile boolean sessionPrivacyRequested;
+    private boolean privacyCommandPending;
+    private final Runnable renewSessionPrivacy = () -> {
+        if (sessionPrivacyRequested && connected) {
+            if (privacyCommandPending) schedulePrivacyRenewal();
+            else requestPrivacy("privacy-renew", null, result -> {
+                sessionPrivacyRequested = !"off".equals(result.optString("state"));
+                if (sessionPrivacyRequested) schedulePrivacyRenewal();
+            });
+        }
+    };
     private boolean pendingKeyboard;
     private int nextQualityIndex = -1;
     private static final String EXTRA_QUALITY_INDEX = "NnycQualityIndex";
@@ -1826,37 +1840,80 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
-        new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
-                .setTitle(R.string.nnyc_tools_privacy)
-                .setItems(new CharSequence[]{getText(R.string.nnyc_tools_privacy_test),
-                        getText(R.string.nnyc_tools_privacy_keep), getText(R.string.nnyc_tools_privacy_off)}, (dialog, item) -> {
-                    if (!connected) return;
-                    String operation = new String[]{"privacy-test", "privacy-keep", "privacy-off"}[item];
-                    if (item != 2) sessionPrivacyRequested = true;
-                    new Thread(() -> {
-                        try (var client = new DeviceToolsClient(this, uuid, address)) {
-                            String value = client.command(operation).getString("state");
-                            if ("off".equals(value)) sessionPrivacyRequested = false;
-                            if (!connected && !value.equals("off")) {
-                                client.command("privacy-off");
-                                sessionPrivacyRequested = false;
-                                return;
-                            }
-                            int label = switch (value) {
-                                case "trial" -> R.string.nnyc_tools_privacy_trial_status;
-                                case "on" -> R.string.nnyc_tools_privacy_on_status;
-                                default -> R.string.nnyc_tools_privacy_off;
-                            };
-                            runOnUiThread(() -> Toast.makeText(this, label, Toast.LENGTH_LONG).show());
-                        } catch (Exception e) {
-                            runOnUiThread(() -> Toast.makeText(this, getString(R.string.nnyc_tools_failed,
-                                    e.getMessage() == null ? "" : e.getMessage()), Toast.LENGTH_LONG).show());
-                        }
-                    }, "nnyc-privacy").start();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+        requestPrivacy("privacy-list", null, result -> {
+            final PrivacyScreensaverCatalog catalog;
+            try { catalog = PrivacyScreensaverCatalog.read(result); }
+            catch (org.json.JSONException e) { showPrivacyFailure(e); return; }
+            new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
+                    .setTitle(R.string.nnyc_tools_privacy)
+                    .setItems(new CharSequence[]{
+                            getText(catalog.active() ? R.string.nnyc_tools_privacy_off : R.string.nnyc_privacy_on),
+                            getString(R.string.nnyc_privacy_change_current, catalog.selectedLabel(this)),
+                            getText(R.string.nnyc_privacy_add)
+                    }, (dialog, item) -> {
+                        if (!connected) return;
+                        if (item == 0) setPrivacyScreen(!catalog.active());
+                        else if (item == 1) catalog.showPicker(this, R.style.NnycStreamPickerTheme, name ->
+                                requestPrivacy("privacy-select", name, response ->
+                                        Toast.makeText(this, R.string.nnyc_privacy_changed, Toast.LENGTH_SHORT).show()));
+                        else new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
+                                .setMessage(R.string.nnyc_privacy_add_after_stream)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.nnyc_privacy_library, (ignored, action) ->
+                                        startActivity(PrivacyLibraryActivity.intent(this, uuid, address))).show();
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+        });
+    }
+
+    private void setPrivacyScreen(boolean enable) {
+        if (privacyCommandPending) return;
+        if (enable) sessionPrivacyRequested = true;
+        requestPrivacy(enable ? "privacy-on" : "privacy-off", null, result -> {
+            sessionPrivacyRequested = !"off".equals(result.optString("state"));
+            streamView.removeCallbacks(renewSessionPrivacy);
+            if (sessionPrivacyRequested) schedulePrivacyRenewal();
+            Toast.makeText(this, sessionPrivacyRequested ? R.string.nnyc_tools_privacy_on_status
+                    : R.string.nnyc_privacy_off_status, Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void schedulePrivacyRenewal() {
+        streamView.removeCallbacks(renewSessionPrivacy);
+        streamView.postDelayed(renewSessionPrivacy, 15_000);
+    }
+
+    private void requestPrivacy(String operation, String name, Consumer<JSONObject> done) {
+        if (!connected || privacyCommandPending) return;
+        privacyCommandPending = true;
+        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
+        String address = getIntent().getStringExtra(EXTRA_HOST);
+        new Thread(() -> {
+            try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
+                JSONObject result = client.command(operation, name);
+                if ("privacy-on".equals(operation) && !connected) client.command("privacy-off");
+                runOnUiThread(() -> {
+                    privacyCommandPending = false;
+                    if (connected && !isFinishing() && !isDestroyed()) done.accept(result);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    privacyCommandPending = false;
+                    if (!connected || isFinishing() || isDestroyed()) return;
+                    if ("privacy-on".equals(operation)) releaseSessionPrivacy();
+                    if ("privacy-renew".equals(operation)) {
+                        if (sessionPrivacyRequested) schedulePrivacyRenewal();
+                    } else showPrivacyFailure(e);
+                });
+            }
+        }, "nnyc-privacy").start();
+    }
+
+    private void showPrivacyFailure(Exception problem) {
+        Toast.makeText(this, PrivacyScreensaverCatalog.describeFailure(this, problem), Toast.LENGTH_LONG).show();
     }
 
     private void releaseSessionPrivacy() {
+        streamView.removeCallbacks(renewSessionPrivacy);
         if (!sessionPrivacyRequested) return;
         sessionPrivacyRequested = false;
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);

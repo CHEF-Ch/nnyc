@@ -14,6 +14,7 @@ import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.devicetools.DeviceToolsActivity;
 import com.limelight.devicetools.DeviceToolsClient;
+import com.limelight.devicetools.PrivacyLibraryActivity;
 import com.limelight.grid.PcGridAdapter;
 import com.limelight.grid.assets.DiskAssetLoader;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -154,6 +155,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int OPEN_DESKTOP_ID = 12;
     private final static int QUALITY_PRESET_ID = 13;
     private final static int DEVICE_TOOLS_ID = 14;
+    private final static int PRIVACY_LIBRARY_ID = 15;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -600,6 +602,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         if (computer.details.pairState == PairState.PAIRED) {
             menu.add(Menu.NONE, QUALITY_PRESET_ID, 5, R.string.nnyc_quality);
             menu.add(Menu.NONE, DEVICE_TOOLS_ID, 5, R.string.nnyc_device_tools);
+            menu.add(Menu.NONE, PRIVACY_LIBRARY_ID, 5, R.string.nnyc_privacy_library);
         }
         menu.add(Menu.NONE, TEST_NETWORK_ID, 6, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
@@ -1001,9 +1004,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 }, null);
                 return true;
 
+            case PRIVACY_LIBRARY_ID:
             case DEVICE_TOOLS_ID:
                 if (computer.details.activeAddress == null || computer.details.serverCert == null) {
                     Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
+                    return true;
+                }
+                if (itemId == PRIVACY_LIBRARY_ID) {
+                    startActivity(PrivacyLibraryActivity.intent(this, computer.details.uuid, computer.details.activeAddress.address));
                     return true;
                 }
                 startActivity(new Intent(this, DeviceToolsActivity.class)

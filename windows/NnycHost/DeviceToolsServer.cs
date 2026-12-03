@@ -19,6 +19,7 @@ internal sealed class DeviceToolsServer : IDisposable
     private readonly SemaphoreSlim slots = new(4);
     private readonly string folder;
     private readonly Func<string, CancellationToken, Task<string>> privacy;
+    private readonly PrivacyScreensavers? screensavers;
     private readonly Func<X509Certificate, bool> isPairedClient;
     private bool disposed;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -27,13 +28,15 @@ internal sealed class DeviceToolsServer : IDisposable
     internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
     internal DeviceToolsServer(IPAddress address, string folder, Func<string, CancellationToken, Task<string>> privacy,
-        X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort)
+        X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort,
+        PrivacyScreensavers? screensavers = null)
     {
         var directory = new DirectoryInfo(Path.GetFullPath(folder));
         if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("请选择本机已存在的普通目录。");
         this.folder = directory.FullName;
         this.privacy = privacy;
+        this.screensavers = screensavers;
         this.certificate = certificate;
         this.isPairedClient = isPairedClient;
         listener = new TcpListener(address, port);
@@ -77,7 +80,7 @@ internal sealed class DeviceToolsServer : IDisposable
                 try
                 {
                     Request request = await ReadRequestAsync(stream, token);
-                    if (request.Operation is "upload" or "download") deadline.CancelAfter(TimeSpan.FromMinutes(8));
+                    if (request.Operation is "upload" or "download" or "privacy-upload") deadline.CancelAfter(TimeSpan.FromMinutes(8));
                     await ExecuteAsync(stream, request, token);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or
@@ -96,10 +99,32 @@ internal sealed class DeviceToolsServer : IDisposable
 
     private async Task ExecuteAsync(SslStream stream, Request request, CancellationToken token)
     {
-        if (request.Operation is "status" or "privacy-test" or "privacy-keep" or "privacy-off")
+        if (request.Operation is "status" or "privacy-on" or "privacy-renew" or "privacy-test" or "privacy-keep" or "privacy-off")
         {
             string state = await privacy(request.Operation, token);
             await WriteAsync(stream, new { ok = true, state }, token);
+            return;
+        }
+
+        if (request.Operation is "privacy-list" or "privacy-select" or "privacy-upload")
+        {
+            var library = screensavers ?? throw new InvalidOperationException("请更新电脑端 nnyc 后使用屏保图库。");
+            if (request.Operation == "privacy-select")
+            {
+                library.Select(request.Name ?? "");
+                await privacy("privacy-refresh", token);
+            }
+            if (request.Operation == "privacy-upload")
+            {
+                string name = request.Name ?? "";
+                library.ValidateNew(name, request.Size);
+                byte[] hash = Convert.FromHexString(request.Sha256 ?? "");
+                if (hash.Length != 32) throw new InvalidDataException("图片校验信息无效。");
+                await WriteAsync(stream, new { ok = true }, token);
+                await library.ImportAsync(name, request.Size, hash, stream, token);
+            }
+            var state = await privacy("status", token);
+            await WriteAsync(stream, new { ok = true, state, selected = library.Selected, files = library.List() }, token);
             return;
         }
 

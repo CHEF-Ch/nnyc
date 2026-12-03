@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/nnyc_privacy_library_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/nnyc_home_background"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/nnyc_home_gutter">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <ImageButton
+                android:id="@+id/nnyc_privacy_library_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/nnyc_secondary_action"
+                android:contentDescription="@string/nnyc_settings_back"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/nnyc_ic_back"
+                android:tint="@color/nnyc_home_action" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/nnyc_privacy_library"
+                android:textColor="@color/nnyc_home_primary"
+                android:textSize="26sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/nnyc_device_hero"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/nnyc_privacy_library_selected"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/nnyc_home_primary"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/nnyc_privacy_library_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/nnyc_privacy_image_hint"
+                android:textColor="@color/nnyc_home_secondary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp">
+
+            <Button
+                android:id="@+id/nnyc_privacy_library_add"
+                style="@style/NnycPrimaryButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/nnyc_privacy_add" />
+
+            <Button
+                android:id="@+id/nnyc_privacy_library_change"
+                style="@style/NnycHomeButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/nnyc_privacy_change" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

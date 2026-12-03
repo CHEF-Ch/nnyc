@@ -18,11 +18,22 @@
     <string name="nnyc_tools_choose_save">File verified. Choose where to save it.</string>
     <string name="nnyc_tools_completed">File transfer complete.</string>
     <string name="nnyc_tools_action_unavailable">Android could not open the file picker.</string>
-    <string name="nnyc_tools_privacy">Privacy screen preview</string>
-    <string name="nnyc_tools_privacy_test">Try for 20 seconds</string>
-    <string name="nnyc_tools_privacy_keep">Picture and input work · keep for 15 minutes</string>
+    <string name="nnyc_tools_privacy">Privacy screen</string>
+    <string name="nnyc_privacy_on">Turn on the privacy screen</string>
     <string name="nnyc_tools_privacy_off">Turn off the privacy screen</string>
+    <string name="nnyc_privacy_off_status">Privacy screen turned off.</string>
     <string name="nnyc_tools_host_unavailable">Connect to a paired PC to use Device tools.</string>
-    <string name="nnyc_tools_privacy_trial_status">Check the picture and input. If both work, reopen Privacy screen to keep it on.</string>
     <string name="nnyc_tools_privacy_on_status">Privacy screen enabled. Ctrl+Alt+P on the PC restores the display.</string>
+    <string name="nnyc_privacy_library">Screensaver library</string>
+    <string name="nnyc_privacy_default">Default dark screensaver</string>
+    <string name="nnyc_privacy_change">Change screensaver</string>
+    <string name="nnyc_privacy_change_current">Change screensaver (%1$s)</string>
+    <string name="nnyc_privacy_selected">Current screensaver: %1$s</string>
+    <string name="nnyc_privacy_changed">Screensaver changed.</string>
+    <string name="nnyc_privacy_add">Add an image</string>
+    <string name="nnyc_privacy_added">Image added. Use Change screensaver to apply it.</string>
+    <string name="nnyc_privacy_add_after_stream">Adding an image opens the screensaver library and ends this stream.</string>
+    <string name="nnyc_privacy_image_hint">PNG or JPEG · up to 16 MiB</string>
+    <string name="nnyc_privacy_loading">Connecting to the PC…</string>
+    <string name="nnyc_privacy_host_unreachable">Can’t reach Device tools. Open nnyc in host mode on the PC and check that the firewall allows this device.</string>
 </resources>

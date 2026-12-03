@@ -18,11 +18,22 @@
     <string name="nnyc_tools_choose_save">文件校验通过，请选择保存位置。</string>
     <string name="nnyc_tools_completed">文件传输完成。</string>
     <string name="nnyc_tools_action_unavailable">无法打开系统文件选择器。</string>
-    <string name="nnyc_tools_privacy">隐私屏保预览</string>
-    <string name="nnyc_tools_privacy_test">试开 20 秒</string>
-    <string name="nnyc_tools_privacy_keep">确认画面和操作正常，保留 15 分钟</string>
+    <string name="nnyc_tools_privacy">隐私屏保</string>
+    <string name="nnyc_privacy_on">开启隐私屏保</string>
     <string name="nnyc_tools_privacy_off">关闭隐私屏保</string>
+    <string name="nnyc_privacy_off_status">隐私屏保已关闭。</string>
     <string name="nnyc_tools_host_unavailable">请连接已配对的电脑，再使用设备工具。</string>
-    <string name="nnyc_tools_privacy_trial_status">请检查画面和输入。若都正常，再打开隐私屏保并确认保留。</string>
     <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。在电脑按 Ctrl+Alt+P 可恢复显示。</string>
+    <string name="nnyc_privacy_library">屏保图库</string>
+    <string name="nnyc_privacy_default">默认深色屏保</string>
+    <string name="nnyc_privacy_change">更换屏保</string>
+    <string name="nnyc_privacy_change_current">更换屏保（%1$s）</string>
+    <string name="nnyc_privacy_selected">当前屏保：%1$s</string>
+    <string name="nnyc_privacy_changed">屏保已更换。</string>
+    <string name="nnyc_privacy_add">添加图片</string>
+    <string name="nnyc_privacy_added">图片已添加，可点「更换屏保」使用。</string>
+    <string name="nnyc_privacy_add_after_stream">添加图片会结束这次串流，并打开屏保图库。</string>
+    <string name="nnyc_privacy_image_hint">支持 PNG、JPEG，单张上限 16 MiB。</string>
+    <string name="nnyc_privacy_loading">正在连接电脑…</string>
+    <string name="nnyc_privacy_host_unreachable">连不到设备工具。请在电脑打开 nnyc 的「允许控制本机」，并检查防火墙是否放行当前设备。</string>
 </resources>
