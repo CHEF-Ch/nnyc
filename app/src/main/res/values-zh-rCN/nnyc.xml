@@ -19,6 +19,11 @@
     <string name="nnyc_quality">画质预设</string>
     <string name="nnyc_quality_next_connection">画质预设将在下次连接时生效</string>
     <string name="nnyc_quality_global">使用全局设置</string>
+    <string name="nnyc_quality_saver">省流省电 · 720p30 · 8 Mbps</string>
+    <string name="nnyc_quality_standard">均衡 · 1080p60 · 15 Mbps</string>
+    <string name="nnyc_quality_clear">清晰办公 · 1440p60 · 40 Mbps</string>
+    <string name="nnyc_quality_ultra">超清细节 · 4K60 · 80 Mbps</string>
+    <string name="nnyc_quality_auto">自动（使用设备与全局设置）</string>
     <string name="nnyc_quality_office">清晰办公 · 1440p60 · 40 Mbps</string>
     <string name="nnyc_quality_game">流畅游戏 · 1080p60 · 15 Mbps</string>
     <string name="nnyc_input_mode">手指输入方式</string>

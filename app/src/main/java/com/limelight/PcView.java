@@ -3,6 +3,9 @@ package com.limelight;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 import com.limelight.binding.PlatformBinding;
 import com.limelight.binding.crypto.AndroidCryptoProvider;
@@ -72,6 +75,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private String openDesktopAfterPairing;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private boolean freezeUpdates, runningPolling, inForeground, completeOnCreateCalled;
+    private final Set<String> shortcutHosts = Collections.synchronizedSet(new HashSet<>());
     private final ServiceConnection serviceConnection = new ServiceConnection() {
         public void onServiceConnected(ComponentName className, IBinder binder) {
             final ComputerManagerService.ComputerManagerBinder localBinder =
@@ -112,8 +116,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         // This is not prone to races because both callbacks are invoked
         // in the main thread.
         if (completeOnCreateCalled) {
-            // Reinitialize views just in case orientation changed
-            initializeViews();
+            // Keep the existing grid and focus when Android recreates its resources.
+            UiHelper.styleDeviceBars(this);
+            pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
+            pcGridAdapter.notifyDataSetChanged();
         }
     }
 
@@ -245,7 +251,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         });
 
                         // Add a launcher shortcut for this PC (off the main thread to prevent ANRs)
-                        if (details.pairState == PairState.PAIRED) {
+                        if (details.pairState == PairState.PAIRED && shortcutHosts.add(details.uuid)) {
                             shortcutHelper.createAppViewShortcutForOnlineHost(details);
                         }
                     }

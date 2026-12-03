@@ -37,6 +37,7 @@ internal sealed class RoleWindow : Form
         AccessibleDescription = "选择控制其他电脑或允许控制本机。";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 12);
+        AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(242, 247, 248);
@@ -104,6 +105,7 @@ internal sealed class ControllerWindow : Form
         this.exe = exe;
         Text = "nnyc · 控制其他电脑";
         Font = new Font("Segoe UI", 11);
+        AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(530, 255);

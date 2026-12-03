@@ -13,6 +13,7 @@ import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
 import com.limelight.utils.CacheHelper;
@@ -301,6 +302,8 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
         UiHelper.notifyNewRootView(this);
         UiHelper.styleDeviceBars(this);
         findViewById(R.id.nnyc_apps_back).setOnClickListener(v -> onBackPressed());
+        findViewById(R.id.nnyc_apps_settings).setOnClickListener(v ->
+                startActivity(new Intent(AppView.this, StreamSettings.class)));
 
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
         uuidString = getIntent().getStringExtra(UUID_EXTRA);

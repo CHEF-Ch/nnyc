@@ -21,6 +21,11 @@
     <string name="nnyc_quality">Stream quality preset</string>
     <string name="nnyc_quality_next_connection">Quality preset for the next connection</string>
     <string name="nnyc_quality_global">Use global settings</string>
+    <string name="nnyc_quality_saver">Battery saver · 720p30 · 8 Mbps</string>
+    <string name="nnyc_quality_standard">Balanced · 1080p60 · 15 Mbps</string>
+    <string name="nnyc_quality_clear">Clear desktop · 1440p60 · 40 Mbps</string>
+    <string name="nnyc_quality_ultra">Ultra detail · 4K60 · 80 Mbps</string>
+    <string name="nnyc_quality_auto">Automatic (use device and global settings)</string>
     <string name="nnyc_quality_office">Clear desktop · 1440p60 · 40 Mbps</string>
     <string name="nnyc_quality_game">Smooth play · 1080p60 · 15 Mbps</string>
     <string name="nnyc_input_mode">Finger input</string>

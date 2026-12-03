@@ -10,6 +10,7 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import com.limelight.utils.SpinnerDialog;
+import com.limelight.utils.UiHelper;
 
 public class HelpActivity extends Activity {
 
@@ -38,6 +39,7 @@ public class HelpActivity extends Activity {
 
         webView = new WebView(this);
         setContentView(webView);
+        UiHelper.styleDeviceBars(this);
 
         // These allow the user to zoom the page
         webView.getSettings().setBuiltInZoomControls(true);

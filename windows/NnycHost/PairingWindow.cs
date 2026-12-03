@@ -119,6 +119,8 @@ internal sealed class PairingWindow : Form
             if (!close.IsCancellationRequested)
                 Finish(approved ? (accept ? "配对确认已提交，请在控制端查看结果。" : "已拒绝配对。")
                     : "Sunshine 未能完成配对。请重新生成配对码。");
+            if (approved && accept && !close.IsCancellationRequested)
+                DialogResult = DialogResult.OK;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
         {

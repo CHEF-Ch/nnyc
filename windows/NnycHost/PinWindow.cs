@@ -20,6 +20,7 @@ internal sealed class PinWindow : Form
     {
         this.api = api;
         Text = "nnyc · 输入控制端 PIN";
+        AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 11);
         ClientSize = new Size(460, 316);

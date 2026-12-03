@@ -4,11 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.DisplayMetrics;
 
 import com.limelight.R;
 
 public enum HostStreamPreset {
     GLOBAL(R.string.nnyc_quality_global, 0, 0, 0),
+    SAVER(R.string.nnyc_quality_saver, 1280, 720, 8000),
+    STANDARD(R.string.nnyc_quality_standard, 1920, 1080, 15000),
+    CLEAR(R.string.nnyc_quality_clear, 2560, 1440, 40000),
+    ULTRA(R.string.nnyc_quality_ultra, 3840, 2160, 80000),
+    AUTO(R.string.nnyc_quality_auto, 0, 0, 0),
     OFFICE(R.string.nnyc_quality_office, 2560, 1440, 40000),
     GAME(R.string.nnyc_quality_game, 1920, 1080, 15000);
 
@@ -39,11 +45,12 @@ public enum HostStreamPreset {
 
     public static void apply(Context context, String uuid, PreferenceConfiguration config) {
         HostStreamPreset preset = read(context, uuid);
-        if (preset != GLOBAL) {
-            config.width = preset.width;
-            config.height = preset.height;
-            config.fps = 60;
-            config.bitrate = preset.bitrate;
+        if (preset != GLOBAL && preset != AUTO) {
+            DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            config.width = Math.min(preset.width, Math.max(1280, metrics.widthPixels));
+            config.height = Math.min(preset.height, Math.max(720, metrics.heightPixels));
+            config.fps = Math.min(60, Math.max(30, config.fps));
+            config.bitrate = Math.max(8000, Math.min(preset.bitrate, 80000));
         }
     }
 
