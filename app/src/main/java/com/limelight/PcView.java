@@ -1008,6 +1008,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 }
                 startActivity(new Intent(this, DeviceToolsActivity.class)
                         .putExtra(DeviceToolsActivity.HOST, computer.details.uuid)
+                        .putExtra(DeviceToolsActivity.HOST_NAME, computer.details.name)
                         .putExtra(DeviceToolsActivity.ADDRESS, computer.details.activeAddress.address));
                 return true;
 

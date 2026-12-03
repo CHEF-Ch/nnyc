@@ -1,9 +1,18 @@
 <resources>
     <string name="nnyc_device_tools">Device tools</string>
+    <string name="nnyc_file_transfer_title">File transfer</string>
     <string name="nnyc_tools_upload">Send a file to the PC</string>
     <string name="nnyc_tools_download">Download from the PC</string>
-    <string name="nnyc_tools_folder_hint">You can upload a new file or download files from the PC’s chosen folder. Files are limited to 256 MB each.</string>
-    <string name="nnyc_tools_working">Working…</string>
+    <string name="nnyc_transfer_upload_hint">Send a file from this device to the PC’s shared folder.</string>
+    <string name="nnyc_transfer_download_hint">Choose a file from the PC’s shared folder and save a copy here.</string>
+    <string name="nnyc_transfer_pick_file">Choose a file</string>
+    <string name="nnyc_transfer_browse">Browse shared files</string>
+    <string name="nnyc_tools_folder_hint">Maximum file size: 256 MiB</string>
+    <string name="nnyc_transfer_listing">Reading the shared folder…</string>
+    <string name="nnyc_transfer_receiving">Receiving the file…</string>
+    <string name="nnyc_transfer_saving">Saving the file…</string>
+    <string name="nnyc_transfer_sending">Sending the file…</string>
+    <string name="nnyc_transfer_file_size">%1$s · %2$s</string>
     <string name="nnyc_tools_failed">Device tools failed. %1$s</string>
     <string name="nnyc_tools_empty">No downloadable files in the shared folder.</string>
     <string name="nnyc_tools_choose_save">File verified. Choose where to save it.</string>

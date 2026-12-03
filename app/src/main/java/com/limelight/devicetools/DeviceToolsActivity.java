@@ -7,12 +7,16 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
-import android.view.ContextThemeWrapper;
+import android.text.format.Formatter;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
 import com.limelight.R;
 import com.limelight.utils.UiHelper;
 
@@ -31,6 +35,7 @@ import java.util.concurrent.Executors;
 public final class DeviceToolsActivity extends Activity {
     public static final String HOST = "device-tools-host";
     public static final String ADDRESS = "device-tools-address";
+    public static final String HOST_NAME = "device-tools-host-name";
     private static final int PICK_FILE = 41;
     private static final int SAVE_FILE = 42;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -39,11 +44,13 @@ public final class DeviceToolsActivity extends Activity {
     private String uuid;
     private String address;
     private TextView status;
+    private ProgressBar progress;
     private File pendingDownload;
     private boolean busy;
 
     private interface Work<T> { T run() throws Exception; }
     private interface Done<T> { void run(T result); }
+    private record SharedFile(String name, long size) {}
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -56,35 +63,76 @@ public final class DeviceToolsActivity extends Activity {
             if (staged != null && staged.matches("nnyc-download-[0-9]+[.]part"))
                 pendingDownload = new File(getCacheDir(), staged);
         }
-        var root = new LinearLayout(this);
-        int padding = Math.round(22 * getResources().getDisplayMetrics().density);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(padding, padding, padding, padding);
-        root.setBackgroundResource(R.color.nnyc_home_background);
-        var title = new TextView(this);
-        title.setText(R.string.nnyc_device_tools);
-        title.setTextSize(26);
-        title.setTextColor(getResources().getColor(R.color.nnyc_home_primary));
-        root.addView(title);
-        status = new TextView(this);
-        status.setTextColor(getResources().getColor(R.color.nnyc_home_secondary));
-        status.setPadding(0, padding / 2, 0, padding / 2);
-        root.addView(status);
-
-        addButton(root, R.string.nnyc_tools_upload, () -> pickFile(Intent.ACTION_OPEN_DOCUMENT, PICK_FILE, null));
-        addButton(root, R.string.nnyc_tools_download, this::listFiles);
-        addButton(root, R.string.nnyc_settings_back, this::finish);
-        var scroll = new ScrollView(this);
-        scroll.addView(root);
-        setContentView(scroll);
+        setContentView(R.layout.activity_device_tools);
         UiHelper.notifyNewRootView(this);
         UiHelper.styleDeviceBars(this);
+        View scroll = findViewById(R.id.nnyc_transfer_scroll);
+        UiHelper.applyStatusBarPadding(scroll);
+        status = findViewById(R.id.nnyc_transfer_status);
+        progress = findViewById(R.id.nnyc_transfer_progress);
+        findViewById(R.id.nnyc_transfer_back).setOnClickListener(view -> finish());
+
+        String hostName = getIntent().getStringExtra(HOST_NAME);
+        if (hostName != null && !hostName.trim().isEmpty()) {
+            TextView host = findViewById(R.id.nnyc_transfer_host_name);
+            host.setText(hostName);
+            host.setVisibility(View.VISIBLE);
+        }
+
+        View upload = findViewById(R.id.nnyc_transfer_upload_card);
+        View download = findViewById(R.id.nnyc_transfer_download_card);
+        bindAction(upload, R.drawable.nnyc_ic_upload, R.string.nnyc_tools_upload,
+                R.string.nnyc_transfer_upload_hint, R.string.nnyc_transfer_pick_file,
+                () -> pickFile(Intent.ACTION_OPEN_DOCUMENT, PICK_FILE, null));
+        bindAction(download, R.drawable.nnyc_ic_download, R.string.nnyc_tools_download,
+                R.string.nnyc_transfer_download_hint, R.string.nnyc_transfer_browse, this::listFiles);
+        upload.setBackgroundResource(R.drawable.nnyc_device_hero);
+        download.setBackgroundResource(R.drawable.nnyc_device_card);
+        Button send = upload.findViewById(R.id.nnyc_transfer_action_button);
+        send.setBackgroundResource(R.drawable.nnyc_primary_action);
+        send.setTextColor(ContextCompat.getColorStateList(this, R.color.nnyc_home_button_text));
+        scroll.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            if (width > 0 && width != oldRight - oldLeft) layoutActions(upload, download, width);
+        });
+
+        CharSequence previousStatus = state == null ? null : state.getCharSequence("transfer-status");
+        if (previousStatus == null) status.setText(R.string.nnyc_tools_folder_hint);
+        else status.setText(previousStatus);
         updateButtons();
-        status.setText(R.string.nnyc_tools_folder_hint);
     }
 
-    private void addButton(LinearLayout root, int label, Runnable action) {
-        var button = new Button(new ContextThemeWrapper(this, R.style.NnycHomeButton));
+    private void layoutActions(View upload, View download, int windowWidth) {
+        float density = getResources().getDisplayMetrics().density;
+        int match = ViewGroup.LayoutParams.MATCH_PARENT;
+        int maximumWidth = Math.round(1024 * density);
+        View content = findViewById(R.id.nnyc_transfer_content);
+        ViewGroup.LayoutParams layout = content.getLayoutParams();
+        int contentWidth = windowWidth > maximumWidth ? maximumWidth : match;
+        if (layout.width != contentWidth) {
+            layout.width = contentWidth;
+            content.setLayoutParams(layout);
+        }
+
+        boolean wide = windowWidth >= Math.round(720 * density);
+        int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+        LinearLayout cards = findViewById(R.id.nnyc_transfer_actions);
+        cards.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        upload.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, match, 1)
+                : new LinearLayout.LayoutParams(match, wrap));
+        LinearLayout.LayoutParams downloadLayout = wide ? new LinearLayout.LayoutParams(0, match, 1)
+                : new LinearLayout.LayoutParams(match, wrap);
+        int gap = Math.round(14 * density);
+        if (wide) downloadLayout.setMarginStart(gap);
+        else downloadLayout.topMargin = gap;
+        download.setLayoutParams(downloadLayout);
+    }
+
+    private void bindAction(View card, int icon, int title, int hint, int label, Runnable action) {
+        ((ImageView) card.findViewById(R.id.nnyc_transfer_icon)).setImageResource(icon);
+        ((TextView) card.findViewById(R.id.nnyc_transfer_action_title)).setText(title);
+        ((TextView) card.findViewById(R.id.nnyc_transfer_action_hint)).setText(hint);
+        Button button = card.findViewById(R.id.nnyc_transfer_action_button);
         button.setText(label);
         button.setOnClickListener(view -> {
             try { action.run(); }
@@ -92,16 +140,18 @@ public final class DeviceToolsActivity extends Activity {
                 status.setText(R.string.nnyc_tools_action_unavailable);
             }
         });
-        root.addView(button, new LinearLayout.LayoutParams(-1, -2));
         actions.add(button);
     }
 
     private void updateButtons() {
-        for (Button button : actions) button.setEnabled(!busy);
-        if (busy) actions.get(actions.size() - 1).setEnabled(true);
+        for (Button button : actions) {
+            button.setEnabled(!busy);
+            button.setAlpha(busy ? 0.65f : 1f);
+        }
+        progress.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
-    private <T> void run(DeviceToolsClient client, Work<T> work, Done<T> done) {
+    private <T> void run(DeviceToolsClient client, int workingMessage, Work<T> work, Done<T> done) {
         if (busy || isFinishing()) {
             if (client != null) client.close();
             return;
@@ -109,7 +159,7 @@ public final class DeviceToolsActivity extends Activity {
         active = client;
         busy = true;
         updateButtons();
-        status.setText(R.string.nnyc_tools_working);
+        status.setText(workingMessage);
         executor.execute(() -> {
             try {
                 T result = work.run();
@@ -147,21 +197,31 @@ public final class DeviceToolsActivity extends Activity {
 
     private void listFiles() {
         var client = new DeviceToolsClient(this, uuid, address);
-        run(client, () -> {
+        run(client, R.string.nnyc_transfer_listing, () -> {
             JSONArray items = client.command("list").getJSONArray("files");
-            String[] names = new String[items.length()];
-            for (int i = 0; i < names.length; i++) names[i] = items.getJSONObject(i).getString("name");
-            return names;
-        }, names -> {
-            status.setText(names.length == 0 ? R.string.nnyc_tools_empty : R.string.nnyc_tools_folder_hint);
-            if (names.length != 0) new AlertDialog.Builder(this, R.style.NnycPickerTheme)
-                    .setTitle(R.string.nnyc_tools_download).setItems(names, (dialog, item) -> downloadFile(names[item])).show();
+            SharedFile[] files = new SharedFile[items.length()];
+            for (int i = 0; i < files.length; i++) {
+                var item = items.getJSONObject(i);
+                files[i] = new SharedFile(item.getString("name"), item.getLong("size"));
+            }
+            return files;
+        }, files -> {
+            status.setText(files.length == 0 ? R.string.nnyc_tools_empty : R.string.nnyc_tools_folder_hint);
+            if (files.length == 0) return;
+            String[] labels = new String[files.length];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = getString(R.string.nnyc_transfer_file_size, files[i].name(),
+                        Formatter.formatShortFileSize(this, files[i].size()));
+            }
+            new AlertDialog.Builder(this, R.style.NnycPickerTheme)
+                    .setTitle(R.string.nnyc_transfer_browse)
+                    .setItems(labels, (dialog, item) -> downloadFile(files[item].name())).show();
         });
     }
 
     private void downloadFile(String name) {
         var client = new DeviceToolsClient(this, uuid, address);
-        run(client, () -> {
+        run(client, R.string.nnyc_transfer_receiving, () -> {
             File staged = File.createTempFile("nnyc-download-", ".part", getCacheDir());
             try { client.download(name, staged); return staged; }
             catch (Exception e) { staged.delete(); throw e; }
@@ -180,7 +240,10 @@ public final class DeviceToolsActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) {
-            if (request == SAVE_FILE) discardPendingDownload();
+            if (request == SAVE_FILE) {
+                discardPendingDownload();
+                status.setText(R.string.nnyc_tools_folder_hint);
+            }
             return;
         }
         Uri uri = data.getData();
@@ -188,7 +251,7 @@ public final class DeviceToolsActivity extends Activity {
         if (request == SAVE_FILE && pendingDownload != null) {
             File file = pendingDownload;
             pendingDownload = null;
-            run(null, () -> {
+            run(null, R.string.nnyc_transfer_saving, () -> {
                 try (var in = new FileInputStream(file); var out = getContentResolver().openOutputStream(uri, "w")) {
                     DeviceToolsClient.copy(in, out, DeviceToolsClient.MAX_FILE, null);
                 } finally { file.delete(); }
@@ -199,7 +262,7 @@ public final class DeviceToolsActivity extends Activity {
 
     private void uploadFile(Uri uri) {
         var client = new DeviceToolsClient(this, uuid, address);
-        run(client, () -> {
+        run(client, R.string.nnyc_transfer_sending, () -> {
             String name;
             try (Cursor row = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (row == null || !row.moveToFirst()) throw new IOException("Missing file name.");
@@ -227,6 +290,7 @@ public final class DeviceToolsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pendingDownload != null) state.putString("download", pendingDownload.getName());
+        if (!busy && status != null) state.putCharSequence("transfer-status", status.getText());
     }
 
     @Override protected void onDestroy() {

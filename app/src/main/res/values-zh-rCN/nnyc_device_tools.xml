@@ -1,9 +1,18 @@
 <resources>
     <string name="nnyc_device_tools">设备工具</string>
+    <string name="nnyc_file_transfer_title">文件传输</string>
     <string name="nnyc_tools_upload">发送文件到电脑</string>
     <string name="nnyc_tools_download">从电脑下载文件</string>
-    <string name="nnyc_tools_folder_hint">可上传新文件，或从电脑选定的共享目录下载。单文件上限 256 MB。</string>
-    <string name="nnyc_tools_working">正在处理…</string>
+    <string name="nnyc_transfer_upload_hint">从本机选取一个文件，发送到电脑的共享目录。</string>
+    <string name="nnyc_transfer_download_hint">浏览电脑的共享目录，把所选文件保存到本机。</string>
+    <string name="nnyc_transfer_pick_file">选择文件</string>
+    <string name="nnyc_transfer_browse">浏览共享文件</string>
+    <string name="nnyc_tools_folder_hint">单文件上限 256 MiB</string>
+    <string name="nnyc_transfer_listing">正在读取共享目录…</string>
+    <string name="nnyc_transfer_receiving">正在接收文件…</string>
+    <string name="nnyc_transfer_saving">正在保存文件…</string>
+    <string name="nnyc_transfer_sending">正在发送文件…</string>
+    <string name="nnyc_transfer_file_size">%1$s · %2$s</string>
     <string name="nnyc_tools_failed">设备工具操作失败。%1$s</string>
     <string name="nnyc_tools_empty">共享目录里暂无可下载文件。</string>
     <string name="nnyc_tools_choose_save">文件校验通过，请选择保存位置。</string>
