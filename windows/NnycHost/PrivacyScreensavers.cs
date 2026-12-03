@@ -8,6 +8,11 @@ internal sealed class PrivacyScreensavers(string folder)
     internal const long MaxImageBytes = 16 * 1024 * 1024;
     internal static readonly Color Background = Color.FromArgb(28, 32, 38);
     internal const string DefaultTitle = "nnyc 隐私屏保";
+    private const string StarterPrefix = "Nnyc.Privacy.Starter.";
+    private static readonly System.Reflection.Assembly HostAssembly = typeof(PrivacyScreensavers).Assembly;
+    private static readonly Dictionary<string, string> StarterImages = HostAssembly.GetManifestResourceNames()
+        .Where(name => name.StartsWith(StarterPrefix, StringComparison.Ordinal))
+        .ToDictionary(name => name[StarterPrefix.Length..], StringComparer.OrdinalIgnoreCase);
     private readonly string selection = Path.Combine(folder, "selected.txt");
 
     internal string Selected
@@ -16,14 +21,19 @@ internal sealed class PrivacyScreensavers(string folder)
         {
             if (!File.Exists(selection)) return "";
             string name = File.ReadAllText(selection);
-            return IsImageName(name) && File.Exists(Path.Combine(folder, name)) ? name : "";
+            return IsImageName(name) && (File.Exists(Path.Combine(folder, name)) || StarterImages.ContainsKey(name)) ? name : "";
         }
     }
 
-    internal string[] List() => Directory.Exists(folder)
-        ? Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>()
-            .Where(IsImageName).Order(StringComparer.CurrentCultureIgnoreCase).Take(120).ToArray()
-        : [];
+    internal string[] List()
+    {
+        IEnumerable<string> custom = Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Where(IsImageName)
+            : [];
+        return StarterImages.Keys.Order(StringComparer.CurrentCultureIgnoreCase)
+            .Concat(custom.Order(StringComparer.CurrentCultureIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(120).ToArray();
+    }
 
     internal void Select(string name)
     {
@@ -82,7 +92,7 @@ internal sealed class PrivacyScreensavers(string folder)
         ValidateImageName(name);
         if (size is <= 0 or > MaxImageBytes)
             throw new InvalidDataException("图片大小须在 16 MiB 以内。");
-        if (File.Exists(Path.Combine(folder, name)))
+        if (File.Exists(Path.Combine(folder, name)) || StarterImages.ContainsKey(name))
             throw new InvalidDataException("屏保图库里已有同名文件。");
     }
 
@@ -118,13 +128,23 @@ internal sealed class PrivacyScreensavers(string folder)
     private Bitmap Load(string name)
     {
         string path = Path.Combine(folder, name);
-        if (!File.Exists(path)) throw new InvalidDataException("这个屏保已不在图库中。");
-        return Decode(path);
+        if (File.Exists(path)) return Decode(path);
+        if (StarterImages.TryGetValue(name, out string? resource))
+        {
+            using var stream = HostAssembly.GetManifestResourceStream(resource);
+            if (stream != null) return Decode(stream);
+        }
+        throw new InvalidDataException("这个屏保已不在图库中。");
     }
 
     private static Bitmap Decode(string path)
     {
         using var stream = File.OpenRead(path);
+        return Decode(stream);
+    }
+
+    private static Bitmap Decode(Stream stream)
+    {
         if (stream.Length is <= 0 or > MaxImageBytes)
             throw new InvalidDataException("图片大小须在 16 MiB 以内。");
         try

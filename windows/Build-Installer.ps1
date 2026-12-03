@@ -24,6 +24,10 @@ $project = Join-Path $PSScriptRoot 'NnycHost/NnycHost.csproj'
 $publish = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true',
     '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', "-p:SunshineInstaller=$msi", "-p:MoonlightPortable=$moonlight", '-o', $staging)
+$starterScreensavers = Join-Path (Split-Path $PSScriptRoot -Parent) 'AndroidDev/starter-screensavers'
+if (Test-Path -LiteralPath $starterScreensavers -PathType Container) {
+    $publish += "-p:StarterScreensavers=$starterScreensavers"
+}
 dotnet @publish
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $outputExe = Join-Path $output $packageName
