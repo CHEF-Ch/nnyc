@@ -1,0 +1,70 @@
+using System.Security.Cryptography;
+
+namespace NnycHost;
+
+// Persists an already-authorized transfer into a folder chosen on this computer.
+internal static class TransferInbox
+{
+    internal const long MaxFileBytes = 256L * 1024 * 1024;
+    private const int BufferBytes = 64 * 1024;
+
+    internal static async Task<string> ReceiveAsync(string localFolder, string fileName, long expectedBytes,
+        ReadOnlyMemory<byte> expectedSha256, Stream payload, CancellationToken token)
+    {
+        ValidateName(fileName);
+        if (expectedBytes is < 0 or > MaxFileBytes || expectedSha256.Length != 32)
+            throw new InvalidDataException("文件大小或校验信息无效。");
+        var folder = new DirectoryInfo(Path.GetFullPath(localFolder));
+        if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("请选择本机已存在的接收目录。");
+
+        string destination = Path.Combine(folder.FullName, fileName);
+        string temporary = Path.Combine(folder.FullName, ".nnyc-transfer-" + Guid.NewGuid().ToString("N") + ".partial");
+        bool ownsTemporaryFile = false;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            byte[] buffer = new byte[BufferBytes];
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                ownsTemporaryFile = true;
+                long remaining = expectedBytes;
+                while (remaining > 0)
+                {
+                    int read = await payload.ReadAsync(buffer.AsMemory(0, (int)Math.Min(remaining, buffer.Length)), token);
+                    if (read == 0) throw new EndOfStreamException("文件接收不完整。");
+                    sha256.AppendData(buffer, 0, read);
+                    await output.WriteAsync(buffer.AsMemory(0, read), token);
+                    remaining -= read;
+                }
+                if (await payload.ReadAsync(buffer.AsMemory(0, 1), token) != 0)
+                    throw new InvalidDataException("接收长度超过声明的文件大小。");
+                if (!CryptographicOperations.FixedTimeEquals(sha256.GetHashAndReset(), expectedSha256.Span))
+                    throw new InvalidDataException("文件校验失败。");
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, destination, overwrite: false);
+            ownsTemporaryFile = false;
+            return destination;
+        }
+        finally
+        {
+            if (ownsTemporaryFile) File.Delete(temporary);
+        }
+    }
+
+    private static void ValidateName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 160 || name.EndsWith(' ') || name.EndsWith('.') ||
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Any(char.IsControl))
+            throw new InvalidDataException("接收文件名无效。");
+
+        string stem = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+            stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal))
+                && "0123456789¹²³".Contains(stem[3]))
+            throw new InvalidDataException("不能使用 Windows 设备名。");
+    }
+}

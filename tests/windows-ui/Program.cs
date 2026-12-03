@@ -6,6 +6,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        HostFeatureTests.RunAsync().GetAwaiter().GetResult();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         string sample = HostCode.Pairing(IPAddress.IPv6Loopback, "1234", new string('a', 24), new string('b', 64), 2000000000);
