@@ -59,6 +59,8 @@ import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
 import android.widget.Button;
+import android.widget.GridView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
@@ -71,6 +73,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private boolean onlineOnly;
     private String recentHostUuid;
     private static final String ONLINE_ONLY = "online-only";
+    private static final String TABLET_DEVICE = "tablet-device";
+    private String tabletHostUuid;
+    private boolean wideHome;
+    private GridView deviceGrid;
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private static final int ADD_HOST_REQUEST = 42;
@@ -128,10 +134,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         if (completeOnCreateCalled) {
             // Keep the existing grid and focus when Android recreates its resources.
             UiHelper.styleDeviceBars(this);
-            View home = findViewById(R.id.nnyc_home_root);
-            int gutter = getResources().getDimensionPixelSize(R.dimen.nnyc_home_gutter);
-            home.setPaddingRelative(gutter, home.getPaddingTop(), gutter, home.getPaddingBottom());
             pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
+            applyHomeLayout();
             pcGridAdapter.notifyDataSetChanged();
             refreshDeviceSummary();
         }
@@ -167,6 +171,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         // Set the correct layout for the PC grid
         pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
+        applyHomeLayout();
 
         // Setup the list view
         View settingsButton = findViewById(R.id.settingsButton);
@@ -193,12 +198,27 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         findViewById(R.id.nnyc_filter_all).setOnClickListener(v -> setDeviceFilter(false));
         findViewById(R.id.nnyc_filter_online).setOnClickListener(v -> setDeviceFilter(true));
         findViewById(R.id.nnyc_recent_connect).setOnClickListener(v -> {
-            ComputerObject featured = getFeaturedDevice();
+            ComputerObject featured = getHomeDevice();
             if (isReady(featured)) doDesktop(featured.details);
+            else if (wideHome && featured != null && featured.details.state == ComputerDetails.State.ONLINE) {
+                doPair(featured.details);
+            }
         });
         findViewById(R.id.nnyc_recent_manage).setOnClickListener(v -> {
-            ComputerObject featured = getFeaturedDevice();
+            ComputerObject featured = getHomeDevice();
             if (featured != null) showDeviceMenu(v, featured);
+        });
+        findViewById(R.id.nnyc_tablet_apps).setOnClickListener(v -> {
+            ComputerObject device = getHomeDevice();
+            if (isReady(device)) doAppList(device.details, false, false);
+        });
+        findViewById(R.id.nnyc_tablet_quality).setOnClickListener(v -> {
+            ComputerObject device = getHomeDevice();
+            if (device != null) handleHostAction(device.details.uuid, QUALITY_PRESET_ID);
+        });
+        findViewById(R.id.nnyc_tablet_tools).setOnClickListener(v -> {
+            ComputerObject device = getHomeDevice();
+            if (isReady(device)) handleHostAction(device.details.uuid, DEVICE_TOOLS_ID);
         });
         helpButton.setOnClickListener(new OnClickListener() {
             @Override
@@ -233,6 +253,69 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 && host.details.pairState == PairState.PAIRED;
     }
 
+    private void applyHomeLayout() {
+        var resources = getResources();
+        Configuration config = resources.getConfiguration();
+        wideHome = config.screenWidthDp >= 840 && config.screenHeightDp >= 480;
+        int gutter = resources.getDimensionPixelSize(R.dimen.nnyc_home_gutter);
+        View home = findViewById(R.id.nnyc_home_root);
+        home.setPaddingRelative(gutter, home.getPaddingTop(), gutter, home.getPaddingBottom());
+
+        LinearLayout workspace = findViewById(R.id.nnyc_home_workspace);
+        View feature = findViewById(R.id.nnyc_feature_column);
+        View devices = findViewById(R.id.nnyc_device_column);
+        workspace.setOrientation(wideHome ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        workspace.bringChildToFront(wideHome ? feature : devices);
+
+        int match = ViewGroup.LayoutParams.MATCH_PARENT;
+        int wrap = ViewGroup.LayoutParams.WRAP_CONTENT;
+        LinearLayout.LayoutParams featureParams = wideHome
+                ? new LinearLayout.LayoutParams(0, match, 1)
+                : new LinearLayout.LayoutParams(match, wrap);
+        if (wideHome) featureParams.setMarginStart(homeDp(18));
+        feature.setLayoutParams(featureParams);
+        devices.setLayoutParams(wideHome ? new LinearLayout.LayoutParams(homeDp(288), match)
+                : new LinearLayout.LayoutParams(match, 0, 1));
+        devices.setBackgroundResource(wideHome ? R.drawable.nnyc_device_card : 0);
+        int panePadding = wideHome ? homeDp(12) : 0;
+        devices.setPaddingRelative(panePadding, panePadding, panePadding, 0);
+
+        View card = findViewById(R.id.nnyc_recent_host);
+        int featurePadding = homeDp(wideHome ? 24 : 14);
+        card.setPadding(featurePadding, featurePadding, featurePadding, featurePadding);
+        View mascot = findViewById(R.id.nnyc_feature_mascot);
+        ViewGroup.LayoutParams mascotSize = mascot.getLayoutParams();
+        mascotSize.width = mascotSize.height = homeDp(wideHome ? 134 : 87);
+        mascot.setLayoutParams(mascotSize);
+        updateLayoutWidth(findViewById(R.id.nnyc_recent_connect), wideHome ? homeDp(236) : match);
+
+        pcGridAdapter.setTabletList(wideHome);
+        updateDeviceGridSize();
+    }
+
+    private int homeDp(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private void updateDeviceGridSize() {
+        if (deviceGrid == null) return;
+        deviceGrid.setNumColumns(wideHome ? 1 : GridView.AUTO_FIT);
+        deviceGrid.setColumnWidth(wideHome ? 1 : getResources().getDimensionPixelSize(R.dimen.nnyc_card_width));
+    }
+
+    private ComputerObject getHomeDevice() {
+        if (!wideHome) return getFeaturedDevice();
+        ComputerObject selected = pcGridAdapter.findByUuid(tabletHostUuid);
+        if (selected != null && (!onlineOnly || selected.details.state == ComputerDetails.State.ONLINE)) {
+            return selected;
+        }
+        ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
+        if (recent != null && (!onlineOnly || recent.details.state == ComputerDetails.State.ONLINE)) {
+            return recent;
+        }
+        return pcGridAdapter.getCount() == 0 ? null : pcGridAdapter.getItem(0);
+    }
+
     private ComputerObject getFeaturedDevice() {
         ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
         if (recent != null && (!onlineOnly || recent.details.state == ComputerDetails.State.ONLINE)) {
@@ -247,16 +330,19 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     private void refreshDeviceSummary() {
         int saved = pcGridAdapter.savedCount();
-        ComputerObject featured = getFeaturedDevice();
+        ComputerObject featured = getHomeDevice();
         int minimumHeight = saved > 1 ? 500 : 380;
-        boolean showFeatured = featured != null && getResources().getConfiguration().screenHeightDp >= minimumHeight;
-        boolean featureOnly = showFeatured && saved == 1 && isReady(featured);
+        boolean showFeatured = featured != null
+                && (wideHome || getResources().getConfiguration().screenHeightDp >= minimumHeight);
+        boolean featureOnly = !wideHome && showFeatured && saved == 1 && isReady(featured);
         ((TextView) findViewById(R.id.nnyc_home_counts)).setText(getString(
                 R.string.nnyc_device_counts, pcGridAdapter.onlineCount(), saved));
         findViewById(R.id.nnyc_device_filters).setVisibility(saved == 0 || featureOnly ? View.GONE : View.VISIBLE);
         findViewById(R.id.nnyc_filter_all).setSelected(!onlineOnly);
         findViewById(R.id.nnyc_filter_online).setSelected(onlineOnly);
-        findViewById(R.id.pcFragmentContainer).setVisibility(featureOnly ? View.GONE : View.VISIBLE);
+        View devices = findViewById(R.id.nnyc_device_column);
+        devices.setVisibility(featureOnly ? View.GONE : View.VISIBLE);
+        if (wideHome) updateLayoutWidth(devices, showFeatured ? homeDp(288) : ViewGroup.LayoutParams.MATCH_PARENT);
         noPcFoundLayout.setVisibility(pcGridAdapter.getCount() == 0 ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.nnyc_empty_hint)).setText(onlineOnly
                 ? R.string.nnyc_no_online_devices : R.string.nnyc_empty_devices);
@@ -265,24 +351,40 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         View card = findViewById(R.id.nnyc_recent_host);
         card.setVisibility(showFeatured ? View.VISIBLE : View.GONE);
+        findViewById(R.id.nnyc_feature_column).setVisibility(showFeatured ? View.VISIBLE : View.GONE);
+        pcGridAdapter.setSelectedTabletDevice(wideHome && featured != null ? featured.details.uuid : null);
+        boolean ready = isReady(featured);
+        boolean paired = featured != null && featured.details.pairState == PairState.PAIRED;
+        findViewById(R.id.nnyc_tablet_actions).setVisibility(wideHome && paired ? View.VISIBLE : View.GONE);
         View home = findViewById(R.id.nnyc_home_root);
-        int featuredWidth = getResources().getDimensionPixelSize(R.dimen.nnyc_feature_width);
+        int insets = home.getPaddingStart() + home.getPaddingEnd();
+        int availableWidth = homeDp(getResources().getConfiguration().screenWidthDp) - insets;
+        int featuredWidth = Math.min(getResources().getDimensionPixelSize(R.dimen.nnyc_feature_width),
+                Math.max(0, availableWidth));
         updateLayoutWidth(home, featureOnly && featuredWidth != 0
-                ? featuredWidth + home.getPaddingStart() + home.getPaddingEnd() : ViewGroup.LayoutParams.MATCH_PARENT);
+                ? featuredWidth + insets : ViewGroup.LayoutParams.MATCH_PARENT);
         if (!showFeatured) return;
-        updateLayoutWidth(card, featuredWidth == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : featuredWidth);
+        updateLayoutWidth(card, wideHome || featuredWidth == 0 ? ViewGroup.LayoutParams.MATCH_PARENT : featuredWidth);
 
         ((TextView) findViewById(R.id.nnyc_recent_title)).setText(featured.details.uuid.equals(recentHostUuid)
                 ? R.string.nnyc_recent_title : R.string.nnyc_quick_connect);
         ((TextView) findViewById(R.id.nnyc_recent_name)).setText(featured.details.name);
-        boolean ready = isReady(featured);
         int status = switch (featured.details.state) {
             case ONLINE -> ready ? R.string.nnyc_status_connected : R.string.nnyc_status_needs_pairing;
             case OFFLINE -> R.string.pcview_menu_header_offline;
             case UNKNOWN -> R.string.pcview_menu_header_unknown;
         };
         ((TextView) findViewById(R.id.nnyc_recent_status)).setText(status);
-        findViewById(R.id.nnyc_recent_connect).setVisibility(ready ? View.VISIBLE : View.GONE);
+        Button connect = findViewById(R.id.nnyc_recent_connect);
+        connect.setText(ready ? R.string.nnyc_open_desktop : R.string.nnyc_pair_device);
+        connect.setVisibility(ready || (wideHome && featured.details.state == ComputerDetails.State.ONLINE)
+                ? View.VISIBLE : View.GONE);
+        if (wideHome && paired) {
+            ((TextView) findViewById(R.id.nnyc_tablet_quality_status)).setText(getString(
+                    R.string.nnyc_device_quality, HostStreamPreset.selectedName(this, featured.details.uuid)));
+            findViewById(R.id.nnyc_tablet_apps).setEnabled(ready);
+            findViewById(R.id.nnyc_tablet_tools).setEnabled(ready && featured.details.serverCert != null);
+        }
     }
 
     private static void updateLayoutWidth(View view, int width) {
@@ -297,6 +399,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         onlineOnly = savedInstanceState != null && savedInstanceState.getBoolean(ONLINE_ONLY);
+        tabletHostUuid = savedInstanceState == null ? null : savedInstanceState.getString(TABLET_DEVICE);
         recentHostUuid = RecentStreamHost.read(this);
 
         // Assume we're in the foreground when created to avoid a race
@@ -311,6 +414,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putBoolean(ONLINE_ONLY, onlineOnly);
+        outState.putString(TABLET_DEVICE, tabletHostUuid);
     }
 
     private void completeOnCreate() {
@@ -891,7 +995,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return true;
 
             case QUALITY_PRESET_ID:
-                HostStreamPreset.showPicker(this, computer.details.uuid, pcGridAdapter::notifyDataSetChanged, null);
+                HostStreamPreset.showPicker(this, computer.details.uuid, () -> {
+                    pcGridAdapter.notifyDataSetChanged();
+                    refreshDeviceSummary();
+                }, null);
                 return true;
 
             case DEVICE_TOOLS_ID:
@@ -1007,12 +1114,19 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     @Override
     public void receiveAbsListView(AbsListView listView) {
+        deviceGrid = (GridView) listView;
+        updateDeviceGridSize();
         listView.setAdapter(pcGridAdapter);
         listView.setOnItemClickListener(new OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,
                                     long id) {
                 ComputerObject computer = pcGridAdapter.getItem(pos);
+                if (wideHome) {
+                    tabletHostUuid = computer.details.uuid;
+                    refreshDeviceSummary();
+                    return;
+                }
                 if (computer.details.state == ComputerDetails.State.UNKNOWN ||
                     computer.details.state == ComputerDetails.State.OFFLINE) {
                     // Open the context menu if a PC is offline or refreshing

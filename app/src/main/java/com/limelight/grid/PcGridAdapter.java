@@ -16,6 +16,7 @@ import com.limelight.preferences.HostStreamPreset;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -27,6 +28,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
     private final BiConsumer<View, PcView.ComputerObject> manage;
     private final ArrayList<PcView.ComputerObject> visibleHosts = new ArrayList<>();
     private boolean onlineOnly;
+    private boolean tabletList;
+    private String selectedTabletDevice;
 
     public PcGridAdapter(Context context, PreferenceConfiguration prefs,
                          Consumer<PcView.ComputerObject> openDesktop, Consumer<PcView.ComputerObject> pair,
@@ -44,7 +47,19 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     public void updateLayoutWithPreferences(Context context, PreferenceConfiguration prefs) {
         // This will trigger the view to reload with the new layout
-        setLayoutId(getLayoutIdForPreferences(prefs));
+        setLayoutId(tabletList ? R.layout.pc_tablet_row : getLayoutIdForPreferences(prefs));
+    }
+
+    public void setTabletList(boolean tabletList) {
+        this.tabletList = tabletList;
+        setLayoutId(tabletList ? R.layout.pc_tablet_row : R.layout.pc_grid_item);
+    }
+
+    public void setSelectedTabletDevice(String uuid) {
+        if (!Objects.equals(uuid, selectedTabletDevice)) {
+            selectedTabletDevice = uuid;
+            if (tabletList) super.notifyDataSetChanged();
+        }
     }
 
     public void addComputer(PcView.ComputerObject computer) {
@@ -116,6 +131,14 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         int color = online ? (paired ? R.color.nnyc_home_online : R.color.nnyc_home_attention) : R.color.nnyc_home_secondary;
         statusView.setTextColor(androidx.core.content.ContextCompat.getColor(context, color));
 
+        imgView.setImageResource(R.drawable.ic_computer);
+        imgView.setAlpha(online ? 1f : 0.75f);
+        txtView.setText(details.name);
+        if (tabletList) {
+            parentView.setActivated(details.uuid.equals(selectedTabletDevice));
+            return;
+        }
+
         TextView address = parentView.findViewById(R.id.nnyc_pc_address);
         boolean showsAddress = online && details.activeAddress != null;
         address.setVisibility(showsAddress ? View.VISIBLE : View.GONE);
@@ -135,22 +158,12 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         appsButton.setOnClickListener(v -> apps.accept(obj));
         parentView.findViewById(R.id.nnyc_pc_manage).setOnClickListener(v -> manage.accept(v, obj));
 
-        imgView.setImageResource(R.drawable.ic_computer);
-        if (obj.details.state == ComputerDetails.State.ONLINE) {
-            imgView.setAlpha(1.0f);
-        }
-        else {
-            imgView.setAlpha(0.75f);
-        }
-
         if (obj.details.state == ComputerDetails.State.UNKNOWN) {
             prgView.setVisibility(View.VISIBLE);
         }
         else {
             prgView.setVisibility(View.INVISIBLE);
         }
-
-        txtView.setText(obj.details.name);
 
         if (obj.details.state == ComputerDetails.State.OFFLINE) {
             overlayView.setImageResource(R.drawable.ic_pc_offline);
