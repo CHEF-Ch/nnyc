@@ -34,10 +34,81 @@ internal static class Program
         if (pin.AcceptButton == null) throw new Exception("No keyboard action for PIN submission");
         using var controller = new ControllerWindow("unused");
         if (controller.AcceptButton == null) throw new Exception("No keyboard action for the desktop");
+        using var host = new HostWindow();
+        if (host.AcceptButton is not Button scan || scan.Enabled)
+            throw new Exception("QR pairing must wait until the host readiness check completes");
+        using var setup = new SetupWindow();
+        using var role = new RoleWindow();
+        using var login = new LoginWindow();
+        using var pairing = new PairingWindow(IPAddress.IPv6Loopback, api);
+        foreach (Form window in new Form[] { controller, host, setup, role, pin, login, pairing })
+        {
+            window.ShowInTaskbar = false;
+            window.Opacity = 0;
+            window.Show();
+            window.Size = window.MinimumSize;
+            window.PerformLayout();
+            var layout = window.Controls.OfType<TableLayoutPanel>().Single();
+            var status = layout.Controls.OfType<StatusLabel>().Single();
+            const string message = "无法完成操作。请核对控制端地址 2001:db8:abcd:1234:5678:9abc:def0:1234 和本机服务状态，然后重试。";
+            status.Text = message + message;
+            layout.PerformLayout();
+            if (status.Height <= status.Font.Height || status.Right > layout.ClientSize.Width - layout.Padding.Right
+                || status.Bottom > layout.ClientSize.Height - layout.Padding.Bottom)
+                throw new Exception($"Long status clips in {window.GetType().Name}: {status.Bounds}, preferred {status.PreferredSize}, max {status.MaximumSize}, font {status.Font.Size}, DPI {window.DeviceDpi}, table {layout.ClientSize}, rows {string.Join(",", layout.GetRowHeights())}, columns {string.Join(",", layout.GetColumnWidths())}");
+            if (window.BackColor.A != 255 || window.ForeColor.A != 255)
+                throw new Exception($"Theme must use opaque colors in {window.GetType().Name}");
+            window.Hide();
+        }
+        var screen = new Rectangle(-1280, 0, 1280, 720);
+        var recovered = DesktopWindowLifetime.Fit(new Rectangle(5000, -200, 640, 480), screen, new Size(500, 300));
+        if (recovered != new Rectangle(-640, 0, 640, 480))
+            throw new Exception($"Off-screen window was not recovered: {recovered}");
         for (int i = 0; i < 20; i++) {
             using var invite = new PairingWindow(IPAddress.Loopback, api);
             invite.Dispose();
         }
-        Console.WriteLine("PASS QR pixel alignment at 251/397/566px, both Enter actions, repeated invitation disposal.");
+        VerifyDuplicateLaunchRestoresWindow();
+        Console.WriteLine($"PASS at {host.DeviceDpi} DPI: QR pixels, Enter actions, pairing readiness, long status layout, opaque theme, window placement, duplicate launch and invitation disposal.");
+    }
+
+    private static void VerifyDuplicateLaunchRestoresWindow()
+    {
+        string mode = $"ui-test-{Guid.NewGuid():N}";
+        TimeSpan timeout = TimeSpan.FromSeconds(5);
+        var ready = new TaskCompletionSource<Form>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                DesktopWindowLifetime.Run(mode, () =>
+                {
+                    var window = new Form { Opacity = 0, ShowInTaskbar = false };
+                    window.Shown += (_, _) =>
+                    {
+                        window.WindowState = FormWindowState.Minimized;
+                        window.Resize += (_, _) =>
+                        {
+                            if (window.WindowState == FormWindowState.Normal) restored.TrySetResult();
+                        };
+                        ready.SetResult(window);
+                    };
+                    return window;
+                });
+            }
+            catch (Exception e) { ready.TrySetException(e); restored.TrySetException(e); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        Form original = ready.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+        try
+        {
+            DesktopWindowLifetime.Run(mode, () => throw new Exception("A duplicate launch opened a second window"));
+            restored.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+        }
+        finally { original.BeginInvoke(original.Close); }
+        if (!thread.Join(timeout)) throw new Exception("The primary window did not exit");
     }
 }

@@ -40,9 +40,8 @@ internal static class Program
         if (args.Length != 0 && !isSetup) return 2;
 
         ApplicationConfiguration.Initialize();
-        using Form window = isSetup ? new SetupWindow() : new RoleWindow();
-        Application.Run(window);
-        return 0;
+        return isSetup ? DesktopWindowLifetime.Run("setup", () => new SetupWindow())
+            : DesktopWindowLifetime.Run("app", () => new RoleWindow());
     }
 }
 
@@ -70,13 +69,19 @@ internal sealed class HostWindow : Form
     private readonly ComboBox addresses = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly PictureBox picture = new QrPicture() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
     private readonly TextBox code = new() { Dock = DockStyle.Fill, ReadOnly = true };
-    private readonly Label hostStatus = new() { Dock = DockStyle.Fill, Text = "正在检查 Sunshine…" };
+    private readonly StatusLabel hostStatus = new() { Text = "正在检查 Sunshine…" };
     private readonly Button copy = new() { Text = "复制地址码", AutoSize = true, Enabled = false };
-    private readonly Button pairing = new() { Text = "开始扫码配对", AutoSize = true, MinimumSize = new Size(144, 44) };
+    private readonly Button pairing = new() { Text = "开始扫码配对", AutoSize = true, Enabled = false, MinimumSize = new Size(144, 44) };
+    private readonly Button manualPairing = new() { Text = "输入控制端 PIN", AutoSize = true, Enabled = false };
+    private readonly Button refresh = new() { Text = "刷新地址", AutoSize = true, MinimumSize = new Size(82, 44) };
+    private readonly Button forget = new() { Text = "清除已保存登录", AutoSize = true };
     private bool showingAddressCode;
 
     private readonly CancellationTokenSource closed = new();
     private bool refreshing;
+    private bool streamPortReady;
+    private bool pairingPortReady;
+    private bool pairingActive;
     private AddressOption? manualSelection;
     private SunshinePairingApi? pairingApi;
     private readonly SunshineLoginStore savedLogin = new();
@@ -89,46 +94,36 @@ internal sealed class HostWindow : Form
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(614, 550);
-        MinimumSize = SizeFromClientSize(new Size(566, 472));
-        BackColor = Color.FromArgb(246, 249, 252);
+        WindowSizing.UseLogicalClientSize(this, new Size(614, 550), new Size(566, 472));
         StartPosition = FormStartPosition.CenterScreen;
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 7, Padding = new Padding(24)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int row = 0; row < layout.RowCount; row++)
+            layout.RowStyles.Add(row == 4 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
 
         var heading = new Label
         {
-            Text = "nnyc  主机连接", Font = new Font(Font.FontFamily, 20, FontStyle.Bold), Dock = DockStyle.Fill
+            Text = "nnyc  主机连接", Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true
         };
-        var controls = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         var toggleCode = new Button { Text = "显示手动地址码", AutoSize = true, MinimumSize = new Size(126, 44) };
-        var refresh = new Button { Text = "刷新地址", AutoSize = true, MinimumSize = new Size(82, 44) };
         controls.Controls.AddRange([pairing, toggleCode, refresh]);
 
         var codePane = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
         var codeHint = new Label
         {
             Text = "首次连接请在这里开始扫码配对。已有配对的设备可直接连接，或显示手动地址码。",
-            Dock = DockStyle.Fill, Padding = new Padding(18), TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Color.FromArgb(43, 68, 87)
+            Dock = DockStyle.Fill, Padding = new Padding(18), TextAlign = ContentAlignment.MiddleCenter
         };
         picture.Visible = false;
         codePane.Controls.Add(codeHint);
         codePane.Controls.Add(picture);
 
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        var manualPairing = new Button { Text = "输入控制端 PIN", AutoSize = true };
-        var forget = new Button { Text = "清除已保存登录", AutoSize = true };
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         actions.Controls.AddRange([copy, manualPairing, forget]);
         layout.Controls.Add(heading, 0, 0);
         layout.Controls.Add(hostStatus, 0, 1);
@@ -138,7 +133,8 @@ internal sealed class HostWindow : Form
         layout.Controls.Add(code, 0, 5);
         layout.Controls.Add(actions, 0, 6);
         Controls.Add(layout);
-        WindowActions.StyleButtons(this, pairing);
+        WindowTheme.Apply(this, pairing);
+        DesktopWindowLifetime.RememberPlacement(this, "Host");
 
         toggleCode.Click += (_, _) =>
         {
@@ -161,10 +157,14 @@ internal sealed class HostWindow : Form
         async Task PairAsync(bool useInvitation)
         {
             var selected = addresses.SelectedItem as AddressOption;
-            if (useInvitation && selected == null) return;
-            manualPairing.Enabled = pairing.Enabled = forget.Enabled = false;
+            if (useInvitation ? !pairing.Enabled || selected == null : !manualPairing.Enabled) return;
+            pairingActive = true;
+            UpdateActions();
             try { await OpenPairingAsync(useInvitation ? selected!.Address : null); }
-            finally { if (!IsDisposed) manualPairing.Enabled = pairing.Enabled = forget.Enabled = true; }
+            finally {
+                pairingActive = false;
+                if (!IsDisposed) UpdateActions();
+            }
         }
         manualPairing.Click += async (_, _) => await PairAsync(false);
         forget.Click += (_, _) =>
@@ -183,7 +183,6 @@ internal sealed class HostWindow : Form
         };
         pairing.Click += async (_, _) => await PairAsync(true);
         AcceptButton = pairing;
-        hostStatus.AccessibleRole = AccessibleRole.StatusBar;
         FormClosed += (_, _) => closed.Cancel();
         code.Visible = copy.Visible = false;
         Shown += async (_, _) => await RefreshAddressesAsync();
@@ -248,11 +247,13 @@ internal sealed class HostWindow : Form
                 using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
                 result = window.ShowDialog(this);
             } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
+            if (result == DialogResult.OK && !IsDisposed)
+                hostStatus.Text = "Sunshine 已接受配对，请在控制端确认连接。";
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
             or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (!IsDisposed) MessageBox.Show(this, e.Message, "无法扫码配对");
+            if (!IsDisposed) hostStatus.Text = $"无法完成配对。{e.Message}";
         }
     }
 
@@ -275,9 +276,10 @@ internal sealed class HostWindow : Form
 
     private async Task RefreshAddressesAsync()
     {
-        if (refreshing || closed.IsCancellationRequested) return;
+        if (refreshing || pairingActive || closed.IsCancellationRequested) return;
         refreshing = true;
-        hostStatus.Text = "正在读取网络地址…";
+        UpdateActions();
+        hostStatus.Text = "正在检查网络地址和本机 Sunshine 端口…";
         try {
             var options = await Task.Run(HostAddresses.Read, closed.Token);
             if (closed.IsCancellationRequested) return;
@@ -291,18 +293,51 @@ internal sealed class HostWindow : Form
                     manualSelection = null;
             } finally { addresses.EndUpdate(); }
             UpdateCode();
-            using var client = new TcpClient();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(1));
-            await client.ConnectAsync("localhost", 47989, timeout.Token);
-            if (!closed.IsCancellationRequested) hostStatus.Text = "本机串流端口已监听，等待控制端连接。";
+            Task<bool> stream = ProbeLocalPortAsync(47989, closed.Token);
+            Task<bool> management = ProbeLocalPortAsync(47990, closed.Token);
+            await Task.WhenAll(stream, management);
+            if (closed.IsCancellationRequested) return;
+            streamPortReady = await stream;
+            pairingPortReady = await management;
+            hostStatus.Text = !streamPortReady ? "本机串流端口未响应。请检查 Sunshine 是否运行，然后刷新。"
+                : !pairingPortReady ? "本机串流端口已监听，但管理端口未响应。请检查 Sunshine 后刷新。"
+                : options.Length == 0 ? "Sunshine 已响应。请连接网络后刷新，以获取扫码地址。"
+                : "本机 Sunshine 已响应。控制端是否可达还取决于网络和防火墙。";
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException or System.Net.NetworkInformation.NetworkInformationException
                 or IOException or UnauthorizedAccessException)
         {
+            streamPortReady = pairingPortReady = false;
             if (!closed.IsCancellationRequested) hostStatus.Text = "无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。";
         }
-        finally { refreshing = false; }
+        finally {
+            refreshing = false;
+            if (!IsDisposed) UpdateActions();
+        }
+    }
+
+    private static async Task<bool> ProbeLocalPortAsync(int port, CancellationToken cancellationToken)
+    {
+        using var client = new TcpClient();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+        try {
+            await client.ConnectAsync("localhost", port, timeout.Token);
+            return true;
+        }
+        catch (SocketException) { return false; }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+    }
+
+    private void UpdateActions()
+    {
+        bool idle = !refreshing && !pairingActive;
+        refresh.Enabled = idle;
+        addresses.Enabled = idle && addresses.Items.Count != 0;
+        copy.Enabled = idle && addresses.SelectedItem is AddressOption;
+        forget.Enabled = !pairingActive;
+        manualPairing.Enabled = idle && pairingPortReady;
+        pairing.Enabled = manualPairing.Enabled && streamPortReady && addresses.SelectedItem is AddressOption;
     }
 
     private void UpdateCode()
@@ -312,7 +347,7 @@ internal sealed class HostWindow : Form
         oldImage?.Dispose();
 
         var option = addresses.SelectedItem as AddressOption;
-        copy.Enabled = option != null;
+        UpdateActions();
         code.Text = option == null ? string.Empty : HostCode.Format(option.Address);
         if (option != null && showingAddressCode)
         {

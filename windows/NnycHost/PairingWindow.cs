@@ -12,11 +12,12 @@ internal sealed class PairingWindow : Form
     private readonly DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(2);
     private readonly CancellationTokenSource close = new();
     private readonly System.Windows.Forms.Timer poll = new() { Interval = 1000 };
-    private readonly Label status = new() { Dock = DockStyle.Fill, Text = "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。" };
+    private readonly StatusLabel status = new() { Text = "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。" };
     private readonly Button allow = new() { Text = "允许", Enabled = false, AutoSize = true };
     private readonly Button deny = new() { Text = "拒绝", Enabled = false, AutoSize = true };
     private readonly Button copy = new() { Text = "复制邀请", AutoSize = true };
     private readonly Button renew = new() { Text = "重新生成", Visible = false, AutoSize = true, DialogResult = DialogResult.Retry };
+    private readonly Button done = new() { Text = "关闭", AutoSize = true, DialogResult = DialogResult.Cancel };
     private readonly Label remaining = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AccessibleName = "邀请剩余时间" };
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 250 };
     private readonly PictureBox qr = new QrPicture() { Dock = DockStyle.Fill, BackColor = Color.White, SizeMode = PictureBoxSizeMode.Zoom };
@@ -30,16 +31,16 @@ internal sealed class PairingWindow : Form
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(510, 525);
-        MinimumSize = SizeFromClientSize(new Size(475, 405));
+        WindowSizing.UseLogicalClientSize(this, new Size(510, 525), new Size(475, 405));
         StartPosition = FormStartPosition.CenterParent;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(18) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var done = new Button { Text = "关闭", AutoSize = true, DialogResult = DialogResult.Cancel };
+        remaining.AutoSize = true;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         actions.Controls.AddRange([done, allow, deny, copy, renew]);
         CancelButton = done;
         layout.Controls.Add(status, 0, 0);
@@ -53,7 +54,7 @@ internal sealed class PairingWindow : Form
             try { Clipboard.SetText(code); copy.Text = "已复制"; }
             catch (System.Runtime.InteropServices.ExternalException) { status.Text = "剪贴板忙，请重试。"; }
         };
-        WindowActions.StyleButtons(this, allow);
+        WindowTheme.Apply(this, allow);
         using var imageBytes = new MemoryStream(HostCode.Render(code, 1));
         using var image = Image.FromStream(imageBytes);
         qr.Image = new Bitmap(image);
@@ -64,7 +65,7 @@ internal sealed class PairingWindow : Form
         void UpdateClock()
         {
             int seconds = Math.Max(0, (int)Math.Ceiling((expires - DateTimeOffset.UtcNow).TotalSeconds));
-            if (seconds == 0 && !deciding) { Finish("配对邀请已过期。"); return; }
+            if (seconds == 0 && !deciding) { Finish("配对邀请已过期。", retryable: true); return; }
             remaining.Text = $"邀请剩余 {seconds / 60:D2}:{seconds % 60:D2}";
         }
         clock.Tick += (_, _) => UpdateClock();
@@ -78,7 +79,7 @@ internal sealed class PairingWindow : Form
         if (close.IsCancellationRequested || deciding) return;
         if (DateTimeOffset.UtcNow >= expires)
         {
-            Finish("配对码已过期。关闭窗口后可重新生成。");
+            Finish("配对邀请已过期。", retryable: true);
             return;
         }
         try
@@ -86,10 +87,14 @@ internal sealed class PairingWindow : Form
             var pending = await api.ReadPendingAsync(close.Token);
             if (close.IsCancellationRequested || IsDisposed || qr.Image == null || deciding) return;
             var matching = pending.Where(p => string.Equals(p.Name, "nnyc-" + request, StringComparison.Ordinal)).ToArray();
+            if (matching.Length > 1)
+            {
+                Finish("检测到重复请求，请重新生成配对邀请。", retryable: true);
+                return;
+            }
             current = matching.Length == 1 ? matching[0] : null;
             allow.Enabled = deny.Enabled = current != null;
-            status.Text = matching.Length > 1 ? "检测到重复请求，请关闭后重新生成配对码。"
-                : current != null ? $"收到来自 {current.Address} 的配对请求。确认后点「允许」。"
+            status.Text = current != null ? $"收到来自 {current.Address} 的配对请求。确认后点「允许」。"
                 : "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。";
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
@@ -105,7 +110,7 @@ internal sealed class PairingWindow : Form
         if (deciding || current == null) return;
         if (DateTimeOffset.UtcNow >= expires)
         {
-            Finish("配对码已过期。关闭窗口后可重新生成。");
+            Finish("配对邀请已过期。", retryable: true);
             return;
         }
         deciding = true;
@@ -116,11 +121,13 @@ internal sealed class PairingWindow : Form
         try
         {
             var approved = await api.DecideAsync(current.Id, accept ? pin : null, close.Token);
-            if (!close.IsCancellationRequested)
-                Finish(approved ? (accept ? "配对确认已提交，请在控制端查看结果。" : "已拒绝配对。")
-                    : "Sunshine 未能完成配对。请重新生成配对码。");
-            if (approved && accept && !close.IsCancellationRequested)
-                DialogResult = DialogResult.OK;
+            if (close.IsCancellationRequested) return;
+            if (!approved)
+                Finish("Sunshine 未能处理配对请求。请重新生成配对邀请。", retryable: true);
+            else if (accept)
+                Finish("配对已获准，请在控制端查看结果。", result: DialogResult.OK);
+            else
+                Finish("已拒绝配对。");
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
         {
@@ -128,12 +135,12 @@ internal sealed class PairingWindow : Form
         }
     }
 
-    private void Finish(string message)
+    private void Finish(string message, bool retryable = false, DialogResult? result = null)
     {
         poll.Stop();
         clock.Stop();
         copy.Visible = false;
-        renew.Visible = true;
+        renew.Visible = retryable;
         remaining.Text = "";
         current = null;
         allow.Enabled = deny.Enabled = false;
@@ -141,6 +148,11 @@ internal sealed class PairingWindow : Form
         var old = qr.Image;
         qr.Image = null;
         old?.Dispose();
+        if (result is { } outcome) DialogResult = outcome;
+        else {
+            AcceptButton = retryable ? renew : done;
+            ActiveControl = retryable ? renew : done;
+        }
     }
 
     protected override void Dispose(bool disposing)

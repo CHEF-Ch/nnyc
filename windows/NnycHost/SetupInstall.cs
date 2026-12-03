@@ -196,7 +196,10 @@ internal static class SetupInstall
     private static bool NeedsCertificateExport() =>
         File.Exists(PendingSetup) && !File.Exists(SunshinePairingApi.UserCertificatePath);
 
-    internal static async Task<int> EnsureServiceAsync(bool allowPrivateLan)
+    internal const int ElevationCancelled = 1223;
+    internal const int MsiCancelled = 1602;
+
+    internal static async Task<int> EnsureServiceAsync(bool allowPrivateLan, Action? requestElevation = null)
     {
         if (ServicePresent && !NeedsCertificateExport()) return 0;
         using var user = WindowsIdentity.GetCurrent();
@@ -207,9 +210,17 @@ internal static class SetupInstall
         run.ArgumentList.Add("--setup-service");
         run.ArgumentList.Add(user.User?.Value ?? throw new IOException("无法识别 Windows 用户。"));
         run.ArgumentList.Add(allowPrivateLan ? "private-lan" : "no-firewall");
-        using var installer = Process.Start(run) ?? throw new IOException("无法启动 Sunshine 安装。");
-        await installer.WaitForExitAsync();
-        return installer.ExitCode;
+        requestElevation?.Invoke();
+        try
+        {
+            using var installer = Process.Start(run) ?? throw new IOException("无法启动 Sunshine 安装。");
+            await installer.WaitForExitAsync();
+            return installer.ExitCode;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == ElevationCancelled)
+        {
+            return ElevationCancelled;
+        }
     }
 
     internal static string SuggestedFolder()
@@ -231,12 +242,18 @@ internal static class SetupInstall
         return fallback;
     }
 
-    internal static string InstallHelper(string folder)
+    internal static string ResolveInstallFolder(string folder)
     {
+        if (!Path.IsPathFullyQualified(folder)) throw new IOException("请输入或选择完整的本机安装路径。");
         string root = Path.GetFullPath(folder);
         if (new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
             throw new IOException("请选择本机固定磁盘上的安装目录。");
+        return root;
+    }
 
+    private static string InstallHelper(string folder)
+    {
+        string root = ResolveInstallFolder(folder);
         Directory.CreateDirectory(root);
         string source = Environment.ProcessPath ?? throw new IOException("无法找到安装程序。");
         string destination = Path.Combine(root, "nnyc-host.exe");

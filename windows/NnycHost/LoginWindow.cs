@@ -12,6 +12,7 @@ internal sealed class LoginWindow : Form
     private readonly Button proceed = new() { Text = "继续", AutoSize = true, MinimumSize = new Size(96, 38) };
 
     private readonly CheckBox remember = new() { Text = "在此电脑记住登录", AutoSize = true };
+    private readonly StatusLabel validation = new();
 
     public string Username => user.Text.Trim();
     public bool RememberLogin => remember.Checked;
@@ -22,23 +23,23 @@ internal sealed class LoginWindow : Form
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(510, 432);
-        MinimumSize = new Size(465, 450);
+        WindowSizing.UseLogicalClientSize(this, new Size(510, 432), new Size(465, 390));
         StartPosition = FormStartPosition.CenterParent;
         MinimizeBox = false;
         MaximizeBox = false;
-        BackColor = Color.FromArgb(246, 249, 252);
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, Padding = new Padding(26, 20, 26, 18)
+            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(26, 20, 26, 18)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -46,6 +47,10 @@ internal sealed class LoginWindow : Form
         var hint = new Label { Text = "登录信息只在这台电脑使用。", AutoSize = true, Margin = new Padding(3, 6, 3, 14) };
         var usernameLabel = new Label { Text = "用户名", Anchor = AnchorStyles.Left, AutoSize = true };
         var passwordLabel = new Label { Text = "密码", Anchor = AnchorStyles.Left, AutoSize = true };
+        var showPassword = new CheckBox { Text = "显示密码", AutoSize = true };
+        showPassword.CheckedChanged += (_, _) => password.UseSystemPasswordChar = !showPassword.Checked;
+        user.TextChanged += (_, _) => validation.Text = "";
+        password.TextChanged += (_, _) => validation.Text = "";
         var actions = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
@@ -56,10 +61,12 @@ internal sealed class LoginWindow : Form
         {
             if (string.IsNullOrWhiteSpace(user.Text))
             {
+                validation.Text = "请输入 Sunshine 用户名。";
                 user.Focus();
             }
             else if (string.IsNullOrEmpty(password.Text))
             {
+                validation.Text = "请输入 Sunshine 密码。";
                 password.Focus();
             }
             else
@@ -79,11 +86,14 @@ internal sealed class LoginWindow : Form
         layout.Controls.Add(user, 1, 2);
         layout.Controls.Add(passwordLabel, 0, 3);
         layout.Controls.Add(password, 1, 3);
-        layout.Controls.Add(remember, 1, 4);
-        layout.Controls.Add(actions, 0, 5);
+        layout.Controls.Add(showPassword, 1, 4);
+        layout.Controls.Add(remember, 1, 5);
+        layout.Controls.Add(validation, 0, 6);
+        layout.SetColumnSpan(validation, 2);
+        layout.Controls.Add(actions, 0, 7);
         layout.SetColumnSpan(actions, 2);
         Controls.Add(layout);
-        WindowActions.StyleButtons(this, proceed);
+        WindowTheme.Apply(this, proceed);
 
         Shown += (_, _) => user.Focus();
     }
