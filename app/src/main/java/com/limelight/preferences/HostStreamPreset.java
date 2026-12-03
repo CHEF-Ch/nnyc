@@ -4,26 +4,28 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.media.MediaCodecInfo;
 import android.util.DisplayMetrics;
+import android.widget.Toast;
 
 import com.limelight.R;
+import com.limelight.binding.video.MediaCodecHelper;
 
 public enum HostStreamPreset {
-    GLOBAL(R.string.nnyc_quality_global, 0, 0, 0),
-    SAVER(R.string.nnyc_quality_saver, 1280, 720, 8000),
-    STANDARD(R.string.nnyc_quality_standard, 1920, 1080, 15000),
-    CLEAR(R.string.nnyc_quality_clear, 2560, 1440, 40000),
-    ULTRA(R.string.nnyc_quality_ultra, 3840, 2160, 80000),
-    AUTO(R.string.nnyc_quality_auto, 0, 0, 0),
-    OFFICE(R.string.nnyc_quality_office, 2560, 1440, 40000),
-    GAME(R.string.nnyc_quality_game, 1920, 1080, 15000);
+    GLOBAL(R.string.nnyc_quality_global, 0, 0, 0, 0),
+    SAVER(R.string.nnyc_quality_saver, 1280, 720, 30, 8000),
+    STANDARD(R.string.nnyc_quality_standard, 1920, 1080, 60, 15000),
+    CLEAR(R.string.nnyc_quality_clear, 2560, 1440, 60, 40000),
+    ULTRA(R.string.nnyc_quality_ultra, 3840, 2160, 60, 80000);
 
-    private final int label, width, height, bitrate;
+    private static final HostStreamPreset[] PRESETS = values();
+    private final int label, width, height, fps, bitrate;
 
-    HostStreamPreset(int label, int width, int height, int bitrate) {
+    HostStreamPreset(int label, int width, int height, int fps, int bitrate) {
         this.label = label;
         this.width = width;
         this.height = height;
+        this.fps = fps;
         this.bitrate = bitrate;
     }
 
@@ -32,45 +34,117 @@ public enum HostStreamPreset {
     }
 
     private static HostStreamPreset read(Context context, String uuid) {
-        if (uuid != null) {
-            String name = storage(context).getString(uuid, "");
-            for (HostStreamPreset preset : values()) {
-                if (preset.name().equals(name)) {
-                    return preset;
-                }
-            }
+        if (uuid == null) return GLOBAL;
+        String name = storage(context).getString(uuid, "");
+        if ("OFFICE".equals(name)) return CLEAR;
+        if ("GAME".equals(name)) return STANDARD;
+        for (HostStreamPreset preset : PRESETS) {
+            if (preset.name().equals(name)) return preset;
         }
         return GLOBAL;
     }
 
-    public static void apply(Context context, String uuid, PreferenceConfiguration config) {
-        HostStreamPreset preset = read(context, uuid);
-        if (preset != GLOBAL && preset != AUTO) {
-            DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-            config.width = Math.min(preset.width, Math.max(1280, metrics.widthPixels));
-            config.height = Math.min(preset.height, Math.max(720, metrics.heightPixels));
-            config.fps = Math.min(60, Math.max(30, config.fps));
-            config.bitrate = Math.max(8000, Math.min(preset.bitrate, 80000));
+    public static String selectedName(Context context, String uuid) {
+        return context.getString(read(context, uuid).label);
+    }
+
+    public static void forget(Context context, String uuid) {
+        storage(context).edit().remove(uuid).apply();
+    }
+
+    private CharSequence describe(Context context) {
+        return this == GLOBAL ? context.getText(label)
+                : context.getString(R.string.nnyc_quality_description, context.getText(label), height, fps, bitrate / 1000);
+    }
+
+    private static MediaCodecInfo.VideoCapabilities capabilities(String mimeType) {
+        try {
+            MediaCodecInfo decoder = MediaCodecHelper.findProbableSafeDecoder(mimeType, -1);
+            return decoder == null ? null : decoder.getCapabilitiesForType(mimeType).getVideoCapabilities();
+        } catch (RuntimeException e) {
+            // Some devices ship incomplete MediaCodec capability records.
+            return null;
         }
     }
 
-    public static void showPicker(Activity activity, String uuid, boolean streaming) {
-        if (uuid == null) {
-            return;
+    private boolean supports(MediaCodecInfo.VideoCapabilities capabilities) {
+        try {
+            return capabilities != null && capabilities.areSizeAndRateSupported(width, height, fps);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** The caller has initialized MediaCodecHelper for this device. */
+    public static void apply(Activity activity, String uuid, PreferenceConfiguration config) {
+        HostStreamPreset requested = read(activity, uuid);
+        if (requested == GLOBAL) return;
+
+        DisplayMetrics metrics = new DisplayMetrics();
+        activity.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        int longEdge = Math.max(metrics.widthPixels, metrics.heightPixels);
+        int shortEdge = Math.min(metrics.widthPixels, metrics.heightPixels);
+        MediaCodecInfo.VideoCapabilities avc = capabilities("video/avc");
+        MediaCodecInfo.VideoCapabilities hevc = config.videoFormat == PreferenceConfiguration.FormatOption.AUTO
+                || config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC
+                ? capabilities("video/hevc") : null;
+        MediaCodecInfo.VideoCapabilities av1 = config.videoFormat == PreferenceConfiguration.FormatOption.FORCE_AV1
+                ? capabilities("video/av01") : null;
+
+        HostStreamPreset effective = GLOBAL;
+        for (int index = requested.ordinal(); index > GLOBAL.ordinal(); index--) {
+            HostStreamPreset candidate = PRESETS[index];
+            if (candidate != SAVER && (candidate.width > longEdge || candidate.height > shortEdge)) continue;
+            boolean supported = switch (config.videoFormat) {
+                case FORCE_HEVC -> candidate.supports(hevc != null ? hevc : avc);
+                case FORCE_AV1 -> candidate.supports(av1 != null ? av1 : avc);
+                case FORCE_H264 -> candidate.supports(avc);
+                case AUTO -> candidate.supports(avc) || candidate.supports(hevc);
+            };
+            if (supported) {
+                effective = candidate;
+                break;
+            }
         }
 
-        HostStreamPreset[] presets = values();
-        CharSequence[] labels = new CharSequence[presets.length];
-        for (int i = 0; i < presets.length; i++) {
-            labels[i] = activity.getText(presets[i].label);
+        if (effective != GLOBAL) {
+            config.width = effective.width;
+            config.height = effective.height;
+            config.fps = effective.fps;
+            config.bitrate = effective.bitrate;
         }
-        new AlertDialog.Builder(activity)
-                .setTitle(streaming ? R.string.nnyc_quality_next_connection : R.string.nnyc_quality)
-                .setSingleChoiceItems(labels, read(activity, uuid).ordinal(), (dialog, item) -> {
-                    storage(activity).edit().putString(uuid, presets[item].name()).apply();
-                    dialog.dismiss();
-                })
+        if (effective != requested) {
+            Toast.makeText(activity, activity.getString(R.string.nnyc_quality_fallback, effective.describe(activity)),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    public static void showPicker(Activity activity, String uuid, Runnable onSaved, Runnable reconnect) {
+        if (uuid == null) return;
+
+        CharSequence[] labels = new CharSequence[PRESETS.length];
+        for (int i = 0; i < PRESETS.length; i++) {
+            labels[i] = PRESETS[i].describe(activity);
+        }
+        int[] selection = {read(activity, uuid).ordinal()};
+        Runnable save = () -> {
+            storage(activity).edit().putString(uuid, PRESETS[selection[0]].name()).apply();
+            if (onSaved != null) onSaved.run();
+        };
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity, R.style.NnycPickerTheme)
+                .setTitle(reconnect == null ? R.string.nnyc_quality : R.string.nnyc_quality_next_connection)
+                .setSingleChoiceItems(labels, selection[0], (ignored, item) -> selection[0] = item)
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .setPositiveButton(R.string.nnyc_quality_save, (ignored, item) -> {
+                    save.run();
+                    Toast.makeText(activity, R.string.nnyc_quality_saved, Toast.LENGTH_SHORT).show();
+                });
+        if (reconnect != null) {
+            dialog.setNeutralButton(R.string.nnyc_quality_reconnect, (ignored, item) -> {
+                save.run();
+                reconnect.run();
+            });
+        }
+        dialog.show();
     }
 }

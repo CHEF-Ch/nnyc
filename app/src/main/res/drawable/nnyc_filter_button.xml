@@ -1,0 +1,19 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/nnyc_home_border">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape>
+                    <solid android:color="@color/nnyc_home_surface" />
+                    <stroke android:width="2dp" android:color="@color/nnyc_home_action" />
+                    <corners android:radius="20dp" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <solid android:color="@color/nnyc_home_background" />
+                    <corners android:radius="20dp" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

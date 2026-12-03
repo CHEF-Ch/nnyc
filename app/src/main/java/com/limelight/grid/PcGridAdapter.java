@@ -12,20 +12,30 @@ import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.PairingManager;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.HostStreamPreset;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     private final Consumer<PcView.ComputerObject> openDesktop;
     private final Consumer<PcView.ComputerObject> pair;
+    private final Consumer<PcView.ComputerObject> apps;
+    private final BiConsumer<View, PcView.ComputerObject> manage;
+    private final ArrayList<PcView.ComputerObject> visibleHosts = new ArrayList<>();
+    private boolean onlineOnly;
 
     public PcGridAdapter(Context context, PreferenceConfiguration prefs,
-                         Consumer<PcView.ComputerObject> openDesktop, Consumer<PcView.ComputerObject> pair) {
+                         Consumer<PcView.ComputerObject> openDesktop, Consumer<PcView.ComputerObject> pair,
+                         Consumer<PcView.ComputerObject> apps, BiConsumer<View, PcView.ComputerObject> manage) {
         super(context, getLayoutIdForPreferences(prefs));
         this.openDesktop = openDesktop;
         this.pair = pair;
+        this.apps = apps;
+        this.manage = manage;
     }
 
     private static int getLayoutIdForPreferences(PreferenceConfiguration prefs) {
@@ -54,7 +64,32 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         itemList.sort(Comparator.comparingInt(PcGridAdapter::priority)
                 .thenComparing(host -> host.details.name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(host -> host.details.uuid));
+        visibleHosts.clear();
+        for (PcView.ComputerObject host : itemList) {
+            if (!onlineOnly || host.details.state == ComputerDetails.State.ONLINE) visibleHosts.add(host);
+        }
         super.notifyDataSetChanged();
+    }
+
+    @Override
+    public int getCount() { return visibleHosts.size(); }
+
+    @Override
+    public PcView.ComputerObject getItem(int position) { return visibleHosts.get(position); }
+
+    public int savedCount() { return itemList.size(); }
+
+    public int onlineCount() {
+        int count = 0;
+        for (PcView.ComputerObject host : itemList) {
+            if (host.details.state == ComputerDetails.State.ONLINE) count++;
+        }
+        return count;
+    }
+
+    public void setOnlineOnly(boolean onlineOnly) {
+        this.onlineOnly = onlineOnly;
+        notifyDataSetChanged();
     }
 
     public PcView.ComputerObject findByUuid(String uuid) {
@@ -86,18 +121,26 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         address.setVisibility(showsAddress ? View.VISIBLE : View.GONE);
         address.setText(showsAddress ? details.activeAddress.address : "");
 
+        TextView quality = parentView.findViewById(R.id.nnyc_pc_quality);
+        quality.setVisibility(paired ? View.VISIBLE : View.GONE);
+        quality.setText(context.getString(R.string.nnyc_device_quality,
+                HostStreamPreset.selectedName(context, details.uuid)));
+
         Button primary = parentView.findViewById(R.id.nnyc_open_desktop);
         primary.setVisibility(online ? View.VISIBLE : View.GONE);
         primary.setText(paired ? R.string.nnyc_open_desktop : R.string.nnyc_pair_device);
         primary.setOnClickListener(!online ? null : v -> (paired ? openDesktop : pair).accept(obj));
-        parentView.findViewById(R.id.nnyc_pc_manage).setOnClickListener(v -> parentView.showContextMenu());
+        View appsButton = parentView.findViewById(R.id.nnyc_pc_apps);
+        appsButton.setVisibility(online && paired ? View.VISIBLE : View.GONE);
+        appsButton.setOnClickListener(v -> apps.accept(obj));
+        parentView.findViewById(R.id.nnyc_pc_manage).setOnClickListener(v -> manage.accept(v, obj));
 
         imgView.setImageResource(R.drawable.ic_computer);
         if (obj.details.state == ComputerDetails.State.ONLINE) {
             imgView.setAlpha(1.0f);
         }
         else {
-            imgView.setAlpha(0.4f);
+            imgView.setAlpha(0.75f);
         }
 
         if (obj.details.state == ComputerDetails.State.UNKNOWN) {
@@ -108,16 +151,10 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         }
 
         txtView.setText(obj.details.name);
-        if (obj.details.state == ComputerDetails.State.ONLINE) {
-            txtView.setAlpha(1.0f);
-        }
-        else {
-            txtView.setAlpha(0.4f);
-        }
 
         if (obj.details.state == ComputerDetails.State.OFFLINE) {
             overlayView.setImageResource(R.drawable.ic_pc_offline);
-            overlayView.setAlpha(0.4f);
+            overlayView.setAlpha(0.85f);
             overlayView.setVisibility(View.VISIBLE);
         }
         // We must check if the status is exactly online and unpaired

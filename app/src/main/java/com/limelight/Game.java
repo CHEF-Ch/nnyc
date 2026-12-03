@@ -30,6 +30,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.RecentStreamHost;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
@@ -243,6 +244,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        GlPreferences glPrefs = GlPreferences.forDecoder(this);
+        MediaCodecHelper.initialize(this, glPrefs.glRenderer);
         HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
@@ -363,10 +366,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             finish();
             return;
         }
-
-        // Initialize the MediaCodec helper before creating the decoder
-        GlPreferences glPrefs = GlPreferences.forDecoder(this);
-        MediaCodecHelper.initialize(this, glPrefs.glRenderer);
 
         // Check if the user has enabled HDR
         boolean willStreamHdr = false;
@@ -1732,21 +1731,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             popup.dismiss();
             streamView.post(this::toggleKeyboard);
         });
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_escape, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_tab, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_switch, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ALT_LEFT, KeyboardPacket.MODIFIER_ALT);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_desktop, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_META_LEFT, KeyboardPacket.MODIFIER_META);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_copy, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_paste, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
-        bindSessionShortcut(panel, popup, R.id.nnyc_panel_undo, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_CTRL_LEFT, KeyboardPacket.MODIFIER_CTRL);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_escape, KeyEvent.KEYCODE_ESCAPE, (byte) 0);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_tab, KeyEvent.KEYCODE_TAB, (byte) 0);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_switch, KeyEvent.KEYCODE_TAB, KeyboardPacket.MODIFIER_ALT);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_desktop, KeyEvent.KEYCODE_D, KeyboardPacket.MODIFIER_META);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_copy, KeyEvent.KEYCODE_C, KeyboardPacket.MODIFIER_CTRL);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_paste, KeyEvent.KEYCODE_V, KeyboardPacket.MODIFIER_CTRL);
+        bindSessionShortcut(panel, popup, R.id.nnyc_panel_undo, KeyEvent.KEYCODE_Z, KeyboardPacket.MODIFIER_CTRL);
         panel.findViewById(R.id.nnyc_panel_reconnect).setOnClickListener(v -> {
             popup.dismiss();
             restartCurrentStream();
         });
         panel.findViewById(R.id.nnyc_panel_quality).setOnClickListener(v -> {
             popup.dismiss();
-            HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), true);
+            HostStreamPreset.showPicker(this, getIntent().getStringExtra(EXTRA_PC_UUID), null, this::restartCurrentStream);
         });
+        ((TextView) panel.findViewById(R.id.nnyc_session_format)).setText(getString(
+                R.string.nnyc_session_profile, prefConfig.width, prefConfig.height, prefConfig.fps, prefConfig.bitrate / 1000));
         panel.findViewById(R.id.nnyc_panel_disconnect).setOnClickListener(v -> {
             popup.dismiss();
             finish();
@@ -1770,11 +1771,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 panel.findViewById(pages[i]).setVisibility(active ? View.VISIBLE : View.GONE);
             }
             if (sessionPageId == R.id.nnyc_page_keys) {
-                SessionKeypad.populate(panel.findViewById(R.id.nnyc_extended_keys), key -> {
-                    if (connected) {
-                        sendSessionShortcut(key, KeyEvent.KEYCODE_UNKNOWN, (byte) 0);
-                    }
-                });
+                SessionKeypad.populate(panel.findViewById(R.id.nnyc_extended_keys), this::sendSessionShortcut);
             }
             scroll.scrollTo(0, 0);
             panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -1799,29 +1796,43 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
-    private void bindSessionShortcut(View panel, PopupWindow popup, int id, int key, int modifierKey, byte modifier) {
+    private void bindSessionShortcut(View panel, PopupWindow popup, int id, int key, byte modifier) {
         panel.findViewById(id).setOnClickListener(v -> {
             popup.dismiss();
-            if (connected) {
-                sendSessionShortcut(key, modifierKey, modifier);
-            }
+            sendSessionShortcut(key, modifier);
         });
     }
 
-    private void sendSessionShortcut(int keyCode, int modifierCode, byte modifier) {
-        short key = keyboardTranslator.translate(keyCode, -1);
-        short modifierKey = modifier == 0 ? 0 : keyboardTranslator.translate(modifierCode, -1);
-        if (key == 0 || (modifier != 0 && modifierKey == 0) || modifierFlags != 0) {
-            return;
-        }
+    private static final int[] SESSION_MODIFIER_KEYS = {
+            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_META_LEFT
+    };
 
-        if (modifierKey != 0) {
-            conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
-        }
-        conn.sendKeyboardInput(key, KeyboardPacket.KEY_DOWN, modifier, (byte) 0);
-        conn.sendKeyboardInput(key, KeyboardPacket.KEY_UP, modifier, (byte) 0);
-        if (modifierKey != 0) {
-            conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_UP, (byte) 0, (byte) 0);
+    private void sendSessionShortcut(int keyCode, byte modifiers) {
+        if (!connected || modifierFlags != 0) return;
+        short key = keyboardTranslator.translate(keyCode, -1);
+        if (key == 0) return;
+
+        byte pressed = 0;
+        try {
+            for (int i = 0; i < SESSION_MODIFIER_KEYS.length; i++) {
+                int flag = 1 << i;
+                if ((modifiers & flag) == 0) continue;
+                short modifierKey = keyboardTranslator.translate(SESSION_MODIFIER_KEYS[i], -1);
+                if (modifierKey == 0) return;
+                pressed |= flag;
+                conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_DOWN, pressed, (byte) 0);
+            }
+            conn.sendKeyboardInput(key, KeyboardPacket.KEY_DOWN, pressed, (byte) 0);
+            conn.sendKeyboardInput(key, KeyboardPacket.KEY_UP, pressed, (byte) 0);
+        } finally {
+            for (int i = SESSION_MODIFIER_KEYS.length - 1; i >= 0; i--) {
+                int flag = 1 << i;
+                if ((pressed & flag) == 0) continue;
+                pressed &= ~flag;
+                short modifierKey = keyboardTranslator.translate(SESSION_MODIFIER_KEYS[i], -1);
+                conn.sendKeyboardInput(modifierKey, KeyboardPacket.KEY_UP, pressed, (byte) 0);
+            }
         }
     }
 
@@ -2788,6 +2799,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 connected = true;
+                RecentStreamHost.record(Game.this, getIntent().getStringExtra(EXTRA_PC_UUID));
                 sessionTools.setVisibility(isHidingOverlays ? View.GONE : View.VISIBLE);
                 connecting = false;
                 updatePipAutoEnter();

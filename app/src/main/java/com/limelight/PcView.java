@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import com.limelight.binding.PlatformBinding;
@@ -24,6 +25,7 @@ import com.limelight.preferences.AssistedPairingCode;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
+import com.limelight.preferences.RecentStreamHost;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.ui.AdapterFragment;
 import com.limelight.ui.AdapterFragmentCallbacks;
@@ -53,6 +55,8 @@ import android.view.View.OnClickListener;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
+import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.AdapterView.AdapterContextMenuInfo;
 
@@ -61,6 +65,9 @@ import org.xmlpull.v1.XmlPullParserException;
 
 public class PcView extends Activity implements AdapterFragmentCallbacks {
     private View noPcFoundLayout;
+    private boolean onlineOnly;
+    private String recentHostUuid;
+    private static final String ONLINE_ONLY = "online-only";
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private static final int ADD_HOST_REQUEST = 42;
@@ -120,6 +127,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             UiHelper.styleDeviceBars(this);
             pcGridAdapter.updateLayoutWithPreferences(this, PreferenceConfiguration.readPreferences(this));
             pcGridAdapter.notifyDataSetChanged();
+            refreshDeviceSummary();
         }
     }
 
@@ -171,7 +179,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 startActivityForResult(i, ADD_HOST_REQUEST);
             }
         });
-        findViewById(R.id.nnyc_empty_add).setOnClickListener(v -> addComputerButton.performClick());
+        findViewById(R.id.nnyc_empty_add).setOnClickListener(v -> {
+            if (onlineOnly) setDeviceFilter(false);
+            else addComputerButton.performClick();
+        });
+        findViewById(R.id.nnyc_filter_all).setOnClickListener(v -> setDeviceFilter(false));
+        findViewById(R.id.nnyc_filter_online).setOnClickListener(v -> setDeviceFilter(true));
+        findViewById(R.id.nnyc_recent_connect).setOnClickListener(v -> {
+            ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
+            if (isReady(recent)) doDesktop(recent.details);
+        });
         helpButton.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -191,18 +208,53 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             .commitAllowingStateLoss();
 
         noPcFoundLayout = findViewById(R.id.no_pc_found_layout);
-        if (pcGridAdapter.getCount() == 0) {
-            noPcFoundLayout.setVisibility(View.VISIBLE);
+        setDeviceFilter(onlineOnly);
+    }
+
+    private void setDeviceFilter(boolean onlineOnly) {
+        this.onlineOnly = onlineOnly;
+        pcGridAdapter.setOnlineOnly(onlineOnly);
+        refreshDeviceSummary();
+    }
+
+    private static boolean isReady(ComputerObject host) {
+        return host != null && host.details.state == ComputerDetails.State.ONLINE
+                && host.details.pairState == PairState.PAIRED;
+    }
+
+    private void refreshDeviceSummary() {
+        int saved = pcGridAdapter.savedCount();
+        ((TextView) findViewById(R.id.nnyc_home_counts)).setText(getString(
+                R.string.nnyc_device_counts, pcGridAdapter.onlineCount(), saved));
+        findViewById(R.id.nnyc_device_filters).setVisibility(saved == 0 ? View.GONE : View.VISIBLE);
+        findViewById(R.id.nnyc_filter_all).setSelected(!onlineOnly);
+        findViewById(R.id.nnyc_filter_online).setSelected(onlineOnly);
+        noPcFoundLayout.setVisibility(pcGridAdapter.getCount() == 0 ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.nnyc_empty_hint)).setText(onlineOnly
+                ? R.string.nnyc_no_online_devices : R.string.nnyc_empty_devices);
+        ((Button) findViewById(R.id.nnyc_empty_add)).setText(onlineOnly
+                ? R.string.nnyc_show_all_devices : R.string.nnyc_add_device);
+
+        ComputerObject recent = pcGridAdapter.findByUuid(recentHostUuid);
+        boolean showRecent = recent != null && getResources().getConfiguration().screenHeightDp >= 400;
+        findViewById(R.id.nnyc_recent_host).setVisibility(showRecent ? View.VISIBLE : View.GONE);
+        if (showRecent) {
+            ((TextView) findViewById(R.id.nnyc_recent_name)).setText(recent.details.name);
+            Button connect = findViewById(R.id.nnyc_recent_connect);
+            boolean ready = isReady(recent);
+            connect.setText(ready ? R.string.nnyc_open_desktop
+                    : recent.details.state == ComputerDetails.State.OFFLINE ? R.string.pcview_menu_header_offline
+                    : recent.details.state == ComputerDetails.State.UNKNOWN ? R.string.pcview_menu_header_unknown
+                    : R.string.nnyc_pair_device);
+            connect.setEnabled(ready);
         }
-        else {
-            noPcFoundLayout.setVisibility(View.INVISIBLE);
-        }
-        pcGridAdapter.notifyDataSetChanged();
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        onlineOnly = savedInstanceState != null && savedInstanceState.getBoolean(ONLINE_ONLY);
+        recentHostUuid = RecentStreamHost.read(this);
 
         // Assume we're in the foreground when created to avoid a race
         // between binding to CMS and onResume()
@@ -210,6 +262,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         completeOnCreate();
         GlPreferences.refreshRendererAsync(getApplicationContext());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(ONLINE_ONLY, onlineOnly);
     }
 
     private void completeOnCreate() {
@@ -224,7 +282,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 Service.BIND_AUTO_CREATE);
 
         pcGridAdapter = new PcGridAdapter(this, PreferenceConfiguration.readPreferences(this),
-                computer -> doDesktop(computer.details), computer -> doPair(computer.details));
+                computer -> doDesktop(computer.details), computer -> doPair(computer.details),
+                computer -> doAppList(computer.details, false, false), this::showDeviceMenu);
 
         initializeViews();
     }
@@ -238,21 +297,25 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 @Override
                 public void notifyComputerUpdated(final ComputerDetails details) {
                     if (!freezeUpdates) {
+                        // The manager reuses and mutates these objects across polls.
+                        ComputerDetails snapshot = new ComputerDetails(details);
                         PcView.this.runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
-                                updateComputer(details);
-                                if (!pairingInProgress && inForeground && details.uuid.equals(openDesktopAfterPairing)
-                                        && details.state == ComputerDetails.State.ONLINE && details.pairState == PairState.PAIRED) {
+                                updateComputer(snapshot);
+                                if (!pairingInProgress && inForeground && snapshot.uuid.equals(openDesktopAfterPairing)
+                                        && snapshot.state == ComputerDetails.State.ONLINE
+                                        && snapshot.pairState == PairState.PAIRED) {
                                     openDesktopAfterPairing = null;
-                                    doDesktop(details);
+                                    doDesktop(snapshot);
                                 }
                             }
                         });
 
                         // Add a launcher shortcut for this PC (off the main thread to prevent ANRs)
-                        if (details.pairState == PairState.PAIRED && shortcutHosts.add(details.uuid)) {
-                            shortcutHelper.createAppViewShortcutForOnlineHost(details);
+                        if (snapshot.state == ComputerDetails.State.ONLINE && snapshot.pairState == PairState.PAIRED
+                                && shortcutHosts.add(snapshot.uuid)) {
+                            shortcutHelper.createAppViewShortcutForOnlineHost(snapshot);
                         }
                     }
                 }
@@ -293,6 +356,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     protected void onResume() {
         super.onResume();
+        recentHostUuid = RecentStreamHost.read(this);
+        pcGridAdapter.notifyDataSetChanged();
+        refreshDeviceSummary();
 
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
@@ -319,13 +385,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     @Override
     public void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo) {
-        stopComputerUpdates(false);
-
-        // Call superclass
         super.onCreateContextMenu(menu, v, menuInfo);
                 
-        AdapterContextMenuInfo info = (AdapterContextMenuInfo) menuInfo;
-        ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(info.position);
+        if (!(menuInfo instanceof AdapterContextMenuInfo info) || info.position < 0
+                || info.position >= pcGridAdapter.getCount()) return;
+        stopComputerUpdates(false);
+        ComputerObject computer = pcGridAdapter.getItem(info.position);
 
         menuHostUuid = computer.details.uuid;
 
@@ -348,7 +413,18 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         menu.setHeaderTitle(headerTitle);
 
-        // Inflate the context menu
+        populateDeviceMenu(menu, computer);
+    }
+
+    private void showDeviceMenu(View anchor, ComputerObject computer) {
+        var menu = new android.widget.PopupMenu(this, anchor);
+        populateDeviceMenu(menu.getMenu(), computer);
+        String uuid = computer.details.uuid;
+        menu.setOnMenuItemClickListener(item -> handleHostAction(uuid, item.getItemId()));
+        menu.show();
+    }
+
+    private void populateDeviceMenu(Menu menu, ComputerObject computer) {
         if (computer.details.state == ComputerDetails.State.OFFLINE ||
             computer.details.state == ComputerDetails.State.UNKNOWN) {
             menu.add(Menu.NONE, WOL_ID, 1, getResources().getString(R.string.pcview_menu_send_wol));
@@ -734,9 +810,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     @Override
     public boolean onContextItemSelected(MenuItem item) {
-        final ComputerObject computer = pcGridAdapter.findByUuid(menuHostUuid);
-        if (computer == null) return super.onContextItemSelected(item);
-        switch (item.getItemId()) {
+        return handleHostAction(menuHostUuid, item.getItemId()) || super.onContextItemSelected(item);
+    }
+
+    private boolean handleHostAction(String uuid, int itemId) {
+        final ComputerObject computer = pcGridAdapter.findByUuid(uuid);
+        if (computer == null) return false;
+        switch (itemId) {
             case PAIR_ID:
                 doPair(computer.details);
                 return true;
@@ -767,7 +847,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return true;
 
             case QUALITY_PRESET_ID:
-                HostStreamPreset.showPicker(this, computer.details.uuid, false);
+                HostStreamPreset.showPicker(this, computer.details.uuid, pcGridAdapter::notifyDataSetChanged, null);
                 return true;
 
             case OPEN_DESKTOP_ID:
@@ -816,7 +896,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 return true;
 
             default:
-                return super.onContextItemSelected(item);
+                return false;
         }
     }
     
@@ -831,24 +911,16 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 .remove(details.uuid)
                 .apply();
 
-        for (int i = 0; i < pcGridAdapter.getCount(); i++) {
-            ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(i);
-
-            if (details.equals(computer.details)) {
-                // Disable or delete shortcuts referencing this PC
-                shortcutHelper.disableComputerShortcut(details,
-                        getResources().getString(R.string.scut_deleted_pc));
-
-                pcGridAdapter.removeComputer(computer);
-                pcGridAdapter.notifyDataSetChanged();
-
-                if (pcGridAdapter.getCount() == 0) {
-                    // Show the "Discovery in progress" view
-                    noPcFoundLayout.setVisibility(View.VISIBLE);
-                }
-
-                break;
-            }
+        ComputerObject computer = pcGridAdapter.findByUuid(details.uuid);
+        if (computer != null) {
+            shortcutHelper.disableComputerShortcut(details, getString(R.string.scut_deleted_pc));
+            shortcutHosts.remove(details.uuid);
+            RecentStreamHost.forget(this, details.uuid);
+            HostStreamPreset.forget(this, details.uuid);
+            recentHostUuid = RecentStreamHost.read(this);
+            pcGridAdapter.removeComputer(computer);
+            if (pcGridAdapter.savedCount() == 0) onlineOnly = false;
+            setDeviceFilter(onlineOnly);
         }
     }
     
@@ -856,19 +928,21 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         ComputerObject existingEntry = pcGridAdapter.findByUuid(details.uuid);
 
         if (existingEntry != null) {
-            // Replace the information in the existing entry
+            ComputerDetails previous = existingEntry.details;
             existingEntry.details = details;
+            if (previous.state == details.state && previous.pairState == details.pairState
+                    && previous.runningGameId == details.runningGameId && Objects.equals(previous.name, details.name)
+                    && Objects.equals(previous.activeAddress, details.activeAddress)) return;
         }
         else {
             // Add a new entry
             pcGridAdapter.addComputer(new ComputerObject(details));
 
-            // Remove the "Discovery in progress" view
-            noPcFoundLayout.setVisibility(View.INVISIBLE);
         }
 
         // Notify the view that the data has changed
         pcGridAdapter.notifyDataSetChanged();
+        refreshDeviceSummary();
     }
 
     @Override
@@ -883,7 +957,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,
                                     long id) {
-                ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
+                ComputerObject computer = pcGridAdapter.getItem(pos);
                 if (computer.details.state == ComputerDetails.State.UNKNOWN ||
                     computer.details.state == ComputerDetails.State.OFFLINE) {
                     // Open the context menu if a PC is offline or refreshing
@@ -892,7 +966,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     // Pair an unpaired machine by default
                     doPair(computer.details);
                 } else {
-                    doAppList(computer.details, false, false);
+                    doDesktop(computer.details);
                 }
             }
         });

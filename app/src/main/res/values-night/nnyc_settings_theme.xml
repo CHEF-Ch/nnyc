@@ -1,0 +1,5 @@
+<resources>
+    <style name="NnycPickerTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/nnyc_home_action</item>
+    </style>
+</resources>

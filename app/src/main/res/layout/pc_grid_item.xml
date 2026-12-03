@@ -12,13 +12,16 @@
         android:gravity="center_vertical">
 
         <FrameLayout
-            android:layout_width="46dp"
-            android:layout_height="46dp">
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:background="@drawable/nnyc_secondary_action">
 
             <ImageView
                 android:id="@+id/grid_image"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
                 android:tint="@color/nnyc_home_action" />
 
             <ImageView
@@ -26,6 +29,7 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:layout_gravity="bottom|end"
+                android:importantForAccessibility="no"
                 android:visibility="gone" />
 
             <ProgressBar
@@ -60,6 +64,15 @@
                 android:textColor="@color/nnyc_home_secondary"
                 android:textSize="14sp" />
         </LinearLayout>
+        <ImageButton
+            android:id="@+id/nnyc_pc_manage"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/nnyc_secondary_action"
+            android:contentDescription="@string/nnyc_manage_device"
+            android:padding="12dp"
+            android:src="@drawable/ic_settings"
+            android:tint="@color/nnyc_home_action" />
     </LinearLayout>
 
     <TextView
@@ -73,6 +86,14 @@
         android:textSize="13sp"
         android:fontFamily="monospace" />
 
+    <TextView
+        android:id="@+id/nnyc_pc_quality"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:textColor="@color/nnyc_home_secondary"
+        android:textSize="13sp" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -80,19 +101,18 @@
         android:gravity="end|center_vertical">
 
         <Button
-            android:id="@+id/nnyc_pc_manage"
+            android:id="@+id/nnyc_pc_apps"
             style="@style/NnycHomeButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:focusable="false"
-            android:text="@string/nnyc_manage_device" />
+            android:text="@string/nnyc_device_apps" />
 
         <Button
             android:id="@+id/nnyc_open_desktop"
             style="@style/NnycPrimaryButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:focusable="false"
             android:text="@string/nnyc_open_desktop" />
     </LinearLayout>
 </LinearLayout>

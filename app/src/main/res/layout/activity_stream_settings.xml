@@ -29,6 +29,16 @@
             android:fontFamily="sans-serif-medium" />
     </LinearLayout>
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:text="@string/nnyc_settings_scope"
+        android:textColor="@color/nnyc_home_secondary"
+        android:textSize="13sp" />
+
     <HorizontalScrollView
         android:id="@+id/nnyc_settings_top"
         android:layout_width="match_parent"

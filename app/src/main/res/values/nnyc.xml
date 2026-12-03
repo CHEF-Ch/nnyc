@@ -21,13 +21,18 @@
     <string name="nnyc_quality">Stream quality preset</string>
     <string name="nnyc_quality_next_connection">Quality preset for the next connection</string>
     <string name="nnyc_quality_global">Use global settings</string>
-    <string name="nnyc_quality_saver">Battery saver · 720p30 · 8 Mbps</string>
-    <string name="nnyc_quality_standard">Balanced · 1080p60 · 15 Mbps</string>
-    <string name="nnyc_quality_clear">Clear desktop · 1440p60 · 40 Mbps</string>
-    <string name="nnyc_quality_ultra">Ultra detail · 4K60 · 80 Mbps</string>
-    <string name="nnyc_quality_auto">Automatic (use device and global settings)</string>
-    <string name="nnyc_quality_office">Clear desktop · 1440p60 · 40 Mbps</string>
-    <string name="nnyc_quality_game">Smooth play · 1080p60 · 15 Mbps</string>
+    <string name="nnyc_quality_saver">Data saver</string>
+    <string name="nnyc_quality_standard">Balanced</string>
+    <string name="nnyc_quality_clear">Clear desktop</string>
+    <string name="nnyc_quality_ultra">Ultra detail</string>
+    <string name="nnyc_quality_description">%1$s · %2$dp%3$d · %4$d Mbps</string>
+    <string name="nnyc_quality_fallback">Device limits apply. Connecting with %1$s.</string>
+    <string name="nnyc_quality_save">Save</string>
+    <string name="nnyc_quality_reconnect">Save and reconnect</string>
+    <string name="nnyc_quality_saved">Saved for this device’s next connection.</string>
+    <string name="nnyc_session_profile">Stream settings: %1$d × %2$d · %3$d FPS · %4$d Mbps</string>
+    <string name="nnyc_panel_quality_action">Quality</string>
+    <string name="nnyc_single_use_modifiers">Tap modifiers, then press a key</string>
     <string name="nnyc_input_mode">Finger input</string>
     <string name="nnyc_absolute_pointer">Absolute mouse pointer</string>
     <string name="nnyc_touch_unavailable">Native touchscreen (host unsupported)</string>
@@ -44,8 +49,17 @@
     <string name="nnyc_close_glyph" translatable="false">×</string>
     <string name="nnyc_tab" translatable="false">Tab</string>
     <string name="nnyc_my_devices">My devices</string>
+    <string name="nnyc_device_counts">%1$d online · %2$d saved</string>
+    <string name="nnyc_recent_title">Last connected</string>
+    <string name="nnyc_filter_all">All devices</string>
+    <string name="nnyc_filter_online">Online</string>
+    <string name="nnyc_no_online_devices">No devices are online right now.</string>
+    <string name="nnyc_show_all_devices">Show all devices</string>
+    <string name="nnyc_device_quality">Quality: %1$s</string>
+    <string name="nnyc_device_apps">Apps</string>
     <string name="nnyc_add_device">Add device</string>
     <string name="nnyc_settings_title">Settings</string>
+    <string name="nnyc_settings_scope">These settings apply to all devices. A device’s quality preset can override its video settings.</string>
     <string name="nnyc_help_action">Help</string>
     <string name="nnyc_empty_devices">No devices yet. Scan a host code to add one.</string>
     <string name="nnyc_manage_device">Manage</string>
