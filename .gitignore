@@ -44,3 +44,6 @@ app/.externalNativeBuild/
 .cxx/
 # Local design and performance screenshots
 /fig/
+
+# Local Android SDK, JDK, Gradle distributions and release artifacts
+/AndroidDev/
