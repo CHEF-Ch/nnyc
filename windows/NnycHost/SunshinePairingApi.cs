@@ -100,11 +100,11 @@ internal sealed class SunshinePairingApi : IDisposable
         return pending?.Pairings ?? throw new IOException("此 Sunshine 版本未返回待配对列表。");
     }
 
-    public async Task<bool> DecideAsync(string id, string? pin, CancellationToken cancellationToken)
+    public async Task<bool> DecideAsync(string id, string? pin, CancellationToken cancellationToken, string deviceName = "nnyc Android")
     {
         using var request = new HttpRequestMessage(pin == null ? HttpMethod.Delete : HttpMethod.Post, Endpoint);
         request.Content = pin == null ? JsonContent.Create(new { pairing_id = id })
-            : JsonContent.Create(new { pairing_id = id, pin, name = "nnyc Android" });
+            : JsonContent.Create(new { pairing_id = id, pin, name = deviceName });
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<PairResponse>(cancellationToken: cancellationToken))?.Status == true;

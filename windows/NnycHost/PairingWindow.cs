@@ -12,7 +12,7 @@ internal sealed class PairingWindow : Form
     private readonly DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(2);
     private readonly CancellationTokenSource close = new();
     private readonly System.Windows.Forms.Timer poll = new() { Interval = 1000 };
-    private readonly Label status = new() { Dock = DockStyle.Fill, Text = "请用平板 nnyc 扫码，然后点「确定」。" };
+    private readonly Label status = new() { Dock = DockStyle.Fill, Text = "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。" };
     private readonly Button allow = new() { Text = "允许", Enabled = false, AutoSize = true };
     private readonly Button deny = new() { Text = "拒绝", Enabled = false, AutoSize = true };
     private readonly PictureBox qr = new() { Dock = DockStyle.Fill, BackColor = Color.White, SizeMode = PictureBoxSizeMode.Zoom };
@@ -32,13 +32,20 @@ internal sealed class PairingWindow : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         var done = new Button { Text = "关闭", AutoSize = true, DialogResult = DialogResult.Cancel };
-        actions.Controls.AddRange([done, allow, deny]);
+        var copy = new Button { Text = "复制邀请", AutoSize = true };
+        actions.Controls.AddRange([done, allow, deny, copy]);
         CancelButton = done;
         layout.Controls.Add(status, 0, 0);
         layout.Controls.Add(qr, 0, 1);
         layout.Controls.Add(actions, 0, 2);
         Controls.Add(layout);
         string code = HostCode.Pairing(address, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds());
+        copy.Click += (_, _) => {
+            if (DateTimeOffset.UtcNow >= expires || qr.Image == null) return;
+            try { Clipboard.SetText(code); }
+            catch (System.Runtime.InteropServices.ExternalException) { status.Text = "剪贴板忙，请重试。"; }
+        };
+        WindowActions.StyleButtons(this, allow);
         using var imageBytes = new MemoryStream(HostCode.Render(code));
         using var image = Image.FromStream(imageBytes);
         qr.Image = new Bitmap(image);
@@ -67,8 +74,8 @@ internal sealed class PairingWindow : Form
             current = matching.Length == 1 ? matching[0] : null;
             allow.Enabled = deny.Enabled = current != null;
             status.Text = matching.Length > 1 ? "检测到重复请求，请关闭后重新生成配对码。"
-                : current != null ? $"收到来自 {current.Address} 的平板请求。确认后点「允许」。"
-                : "请用平板 nnyc 扫码，然后点「确定」。";
+                : current != null ? $"收到来自 {current.Address} 的配对请求。确认后点「允许」。"
+                : "请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。";
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -93,7 +100,7 @@ internal sealed class PairingWindow : Form
         {
             var approved = await api.DecideAsync(current.Id, accept ? pin : null, close.Token);
             if (!close.IsCancellationRequested)
-                Finish(approved ? (accept ? "平板已配对，可以进入桌面。" : "已拒绝配对。")
+                Finish(approved ? (accept ? "配对确认已提交，请在控制端查看结果。" : "已拒绝配对。")
                     : "Sunshine 未能完成配对。请重新生成配对码。");
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)

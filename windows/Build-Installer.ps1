@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory=$true)] [string]$SunshineMsi,
+    [Parameter(Mandatory=$true)] [string]$MoonlightPortable,
     [Parameter(Mandatory=$true)] [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -11,6 +12,10 @@ if ((Get-FileHash -Algorithm SHA256 -LiteralPath $msi).Hash -ne $expected) {
 if ((Get-AuthenticodeSignature -LiteralPath $msi).Status -ne 'Valid') {
     throw 'The official Sunshine MSI signature could not be verified.'
 }
+$moonlight = (Get-Item -LiteralPath $MoonlightPortable).FullName
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $moonlight).Hash -ne '6F91D268B41ED5CA8066D9D7578DC403B8DB190991FF48F00B1700465F8F7EBF') {
+    throw 'Unexpected Moonlight portable archive.'
+}
 $packageName = 'nnyc-setup-win-x64.exe'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $null = New-Item -ItemType Directory -Path $output -Force
@@ -18,7 +23,7 @@ $staging = Join-Path ([IO.Path]::GetTempPath()) ('nnyc-publish-' + [guid]::NewGu
 $project = Join-Path $PSScriptRoot 'NnycHost/NnycHost.csproj'
 $publish = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true',
-    '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', "-p:SunshineInstaller=$msi", '-o', $staging)
+    '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', "-p:SunshineInstaller=$msi", "-p:MoonlightPortable=$moonlight", '-o', $staging)
 dotnet @publish
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $outputExe = Join-Path $output $packageName

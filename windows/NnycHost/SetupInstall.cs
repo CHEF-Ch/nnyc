@@ -234,7 +234,7 @@ internal static class SetupInstall
 
         string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)!)!;
-        dynamic shortcut = shell.CreateShortcut(Path.Combine(menu, "nnyc 主机.lnk"));
+        dynamic shortcut = shell.CreateShortcut(Path.Combine(menu, "nnyc.lnk"));
         shortcut.TargetPath = destination;
         shortcut.WorkingDirectory = root;
         shortcut.Save();

@@ -32,7 +32,7 @@ internal static class Program
             }
         }
 
-        if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() ? 0 : 3;
+        if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() ? 0 : 3;
         if (args is ["--check-existing-service"]) return SetupInstall.ServicePresent ? 0 : 3;
 
         bool isSetup = SetupInstall.BundlePresent && (args is ["--install"] || (args.Length == 0 &&
@@ -40,7 +40,7 @@ internal static class Program
         if (args.Length != 0 && !isSetup) return 2;
 
         ApplicationConfiguration.Initialize();
-        using Form window = isSetup ? new SetupWindow() : new HostWindow();
+        using Form window = isSetup ? new SetupWindow() : new RoleWindow();
         Application.Run(window);
         return 0;
     }
@@ -81,14 +81,14 @@ internal sealed class HostWindow : Form
 
     internal HostWindow()
     {
-        Text = "nnyc 主机";
+        Text = "nnyc · 允许控制本机";
         windowIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Icon = windowIcon;
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(548, 550);
-        MinimumSize = new Size(520, 500);
+        ClientSize = new Size(614, 550);
+        MinimumSize = new Size(612, 510);
         BackColor = Color.FromArgb(246, 249, 252);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -125,7 +125,7 @@ internal sealed class HostWindow : Form
         codePane.Controls.Add(picture);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        var manualPairing = new Button { Text = "打开 Sunshine 手动配对", AutoSize = true };
+        var manualPairing = new Button { Text = "输入控制端 PIN", AutoSize = true };
         var forget = new Button { Text = "清除已保存登录", AutoSize = true };
         actions.Controls.AddRange([copy, manualPairing, forget]);
         layout.Controls.Add(heading, 0, 0);
@@ -136,6 +136,7 @@ internal sealed class HostWindow : Form
         layout.Controls.Add(code, 0, 5);
         layout.Controls.Add(actions, 0, 6);
         Controls.Add(layout);
+        WindowActions.StyleButtons(this, pairing);
 
         toggleCode.Click += (_, _) =>
         {
@@ -152,7 +153,15 @@ internal sealed class HostWindow : Form
         addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => Clipboard.SetText(code.Text);
-        manualPairing.Click += (_, _) => Process.Start(new ProcessStartInfo("https://localhost:47990/pin") { UseShellExecute = true });
+        async Task PairAsync(bool useInvitation)
+        {
+            var selected = addresses.SelectedItem as AddressOption;
+            if (useInvitation && selected == null) return;
+            manualPairing.Enabled = pairing.Enabled = forget.Enabled = false;
+            try { await OpenPairingAsync(useInvitation ? selected!.Address : null); }
+            finally { if (!IsDisposed) manualPairing.Enabled = pairing.Enabled = forget.Enabled = true; }
+        }
+        manualPairing.Click += async (_, _) => await PairAsync(false);
         forget.Click += (_, _) =>
         {
             try
@@ -167,24 +176,11 @@ internal sealed class HostWindow : Form
                 MessageBox.Show(this, "无法清除登录，请在 Windows 凭据管理器中删除 nnyc 的条目。", "Sunshine 登录");
             }
         };
-        pairing.Click += async (_, _) =>
-        {
-            if (addresses.SelectedItem is not AddressOption selected) return;
-            pairing.Enabled = false;
-            forget.Enabled = false;
-            try
-            {
-                await OpenPairingAsync(selected.Address);
-            }
-            finally
-            {
-                if (!IsDisposed) pairing.Enabled = forget.Enabled = true;
-            }
-        };
+        pairing.Click += async (_, _) => await PairAsync(true);
         Shown += async (_, _) => await RefreshAddressesAsync();
     }
 
-    private async Task OpenPairingAsync(IPAddress address)
+    private async Task OpenPairingAsync(IPAddress? address)
     {
         try
         {
@@ -232,7 +228,7 @@ internal sealed class HostWindow : Form
             }
 
             if (IsDisposed || pairingApi == null) return;
-            using var window = new PairingWindow(address, pairingApi);
+            using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
             window.ShowDialog(this);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
@@ -275,7 +271,7 @@ internal sealed class HostWindow : Form
             using var client = new TcpClient();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             await client.ConnectAsync("localhost", 47989, timeout.Token);
-            hostStatus.Text = "本机串流端口已监听，平板可达性待连接确认。";
+            hostStatus.Text = "本机串流端口已监听，控制端可达性待连接确认。";
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException)
         {
