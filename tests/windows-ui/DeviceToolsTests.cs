@@ -29,9 +29,17 @@ internal static class DeviceToolsTests
                 using (var paint = Graphics.FromImage(picture)) paint.Clear(Color.Coral);
                 picture.Save(Path.Combine(libraryFolder, testImage), System.Drawing.Imaging.ImageFormat.Png);
             }
-            using var server = new DeviceToolsServer(IPAddress.Loopback, share, (operation, _) =>
+            string? lastSession = null;
+            using var server = new DeviceToolsServer(IPAddress.Loopback, share, (operation, session, _) =>
             {
-                state = operation switch { "privacy-test" => "trial", "privacy-keep" => "on", "privacy-off" => "off", _ => state };
+                lastSession = session;
+                state = operation switch
+                {
+                    "privacy-test" => "trial",
+                    "privacy-keep" or "privacy-on-lock" => "on",
+                    "privacy-off" or "privacy-end" => "off",
+                    _ => state
+                };
                 return Task.FromResult(state);
             }, new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer),
                 port: 0, screensavers: new PrivacyScreensavers(libraryFolder));
@@ -50,6 +58,12 @@ internal static class DeviceToolsTests
                 "privacy preview is authorized");
             Check((await Request(new { operation = "privacy-off" })).GetProperty("state").GetString() == "off",
                 "privacy recovery is reachable");
+            string session = Guid.NewGuid().ToString();
+            Check((await Request(new { operation = "privacy-on-lock", session })).GetProperty("state").GetString() == "on" &&
+                lastSession == session, "privacy lock request carries the controller session");
+            Check(IsOk(await Request(new { operation = "privacy-lock-off", session })), "privacy lock can be toggled");
+            Check((await Request(new { operation = "privacy-end", session })).GetProperty("state").GetString() == "off" &&
+                lastSession == session, "stream end is dispatched separately from closing the privacy screen");
             Check(!IsOk(await Request(new { operation = "privacy-thumbnail", name = "../" + testImage })),
                 "thumbnails stay within the screensaver library");
             foreach (string name in new[] { "", testImage })

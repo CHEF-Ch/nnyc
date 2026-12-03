@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 
 namespace NnycHost;
 
@@ -91,13 +92,13 @@ internal sealed class DeviceToolsWindow : Form
         }
     }
 
-    private Task<string> DispatchPrivacyAsync(string operation, CancellationToken token)
+    private Task<string> DispatchPrivacyAsync(string operation, string? session, CancellationToken token)
     {
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         BeginInvoke(() =>
         {
             if (token.IsCancellationRequested || server == null) { completion.TrySetCanceled(); return; }
-            try { completion.TrySetResult(curtain.Dispatch(operation)); }
+            try { completion.TrySetResult(curtain.Dispatch(operation, session)); }
             catch (Exception e) { completion.TrySetException(e); }
         });
         return completion.Task.WaitAsync(token);
@@ -119,11 +120,33 @@ internal sealed class DeviceToolsWindow : Form
     {
         if (message.Msg == 0x0312 && message.WParam.ToInt32() == PrivacyCurtain.HotkeyId)
         {
-            curtain.Dispose();
+            curtain.LockFromLocal();
             return;
         }
+        if (message.Msg == 0x02B1 && message.WParam.ToInt32() == 7) curtain.Dispose();
         base.WndProc(ref message);
     }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        curtain.CanObserveLock = WTSRegisterSessionNotification(Handle, 0);
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        if (curtain.CanObserveLock) WTSUnRegisterSessionNotification(Handle);
+        curtain.CanObserveLock = false;
+        base.OnHandleDestroyed(e);
+    }
+
+    [DllImport("wtsapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSRegisterSessionNotification(IntPtr window, uint flags);
+
+    [DllImport("wtsapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSUnRegisterSessionNotification(IntPtr window);
 
     protected override void Dispose(bool disposing)
     {

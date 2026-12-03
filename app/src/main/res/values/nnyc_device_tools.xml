@@ -34,6 +34,12 @@
     <string name="nnyc_privacy_add">Add an image</string>
     <string name="nnyc_privacy_added">Image added. Use Change screensaver to apply it.</string>
     <string name="nnyc_privacy_add_after_stream">Adding an image opens the screensaver library and ends this stream.</string>
+    <string name="nnyc_privacy_lock_title">Lock PC on disconnect</string>
+    <string name="nnyc_privacy_lock_enabled">Lock PC on disconnect · On</string>
+    <string name="nnyc_privacy_lock_disabled">Lock PC on disconnect · Off</string>
+    <string name="nnyc_privacy_lock_enable">Enable</string>
+    <string name="nnyc_privacy_lock_disable">Disable</string>
+    <string name="nnyc_privacy_lock_explanation">Applies when the privacy screen is active. Turning the privacy screen off during a stream keeps Windows unlocked.</string>
     <string name="nnyc_privacy_image_hint">PNG or JPEG · up to 16 MiB</string>
     <string name="nnyc_privacy_loading">Connecting to the PC…</string>
     <string name="nnyc_privacy_host_unreachable">Can’t reach Device tools. Open nnyc in host mode on the PC and check that the firewall allows this device.</string>

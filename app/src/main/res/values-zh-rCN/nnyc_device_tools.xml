@@ -34,6 +34,12 @@
     <string name="nnyc_privacy_add">添加图片</string>
     <string name="nnyc_privacy_added">图片已添加，可点「更换屏保」使用。</string>
     <string name="nnyc_privacy_add_after_stream">添加图片会结束这次串流，并打开屏保图库。</string>
+    <string name="nnyc_privacy_lock_title">断开后锁屏</string>
+    <string name="nnyc_privacy_lock_enabled">断开后锁屏 · 已开启</string>
+    <string name="nnyc_privacy_lock_disabled">断开后锁屏 · 已关闭</string>
+    <string name="nnyc_privacy_lock_enable">开启</string>
+    <string name="nnyc_privacy_lock_disable">关闭</string>
+    <string name="nnyc_privacy_lock_explanation">隐私屏开启期间有效。串流中手动关闭隐私屏，Windows 会保持解锁。</string>
     <string name="nnyc_privacy_image_hint">支持 PNG、JPEG，单张上限 16 MiB。</string>
     <string name="nnyc_privacy_loading">正在连接电脑…</string>
     <string name="nnyc_privacy_host_unreachable">连不到设备工具。请在电脑打开 nnyc 的「允许控制本机」，并检查防火墙是否放行当前设备。</string>

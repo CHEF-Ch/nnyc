@@ -103,6 +103,7 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.json.JSONObject;
 
@@ -177,6 +178,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private View sessionTools;
     private PopupWindow sessionMenu;
     private volatile boolean sessionPrivacyRequested;
+    private final String privacySession = UUID.randomUUID().toString();
     private boolean privacyCommandPending;
     private final Runnable renewSessionPrivacy = () -> {
         if (sessionPrivacyRequested && connected) {
@@ -1850,7 +1852,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     .setItems(new CharSequence[]{
                             getText(catalog.active() ? R.string.nnyc_tools_privacy_off : R.string.nnyc_privacy_on),
                             getString(R.string.nnyc_privacy_change_current, catalog.selectedLabel(this)),
-                            getText(R.string.nnyc_privacy_add)
+                            getText(R.string.nnyc_privacy_add),
+                            getText(lockAfterPrivacyDisconnect(uuid) ? R.string.nnyc_privacy_lock_enabled
+                                    : R.string.nnyc_privacy_lock_disabled)
                     }, (dialog, item) -> {
                         if (!connected) return;
                         if (item == 0) setPrivacyScreen(!catalog.active());
@@ -1858,19 +1862,44 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                                 uuid, address, catalog, name ->
                                 requestPrivacy("privacy-select", name, response ->
                                         Toast.makeText(this, R.string.nnyc_privacy_changed, Toast.LENGTH_SHORT).show()));
-                        else new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
+                        else if (item == 2) new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
                                 .setMessage(R.string.nnyc_privacy_add_after_stream)
                                 .setNegativeButton(android.R.string.cancel, null)
                                 .setPositiveButton(R.string.nnyc_privacy_library, (ignored, action) ->
                                         startActivity(PrivacyLibraryActivity.intent(this, uuid, address))).show();
+                        else editPrivacyLock(uuid);
                     }).setNegativeButton(android.R.string.cancel, null).show();
         });
+    }
+
+    private SharedPreferences privacyPreferences() {
+        return getSharedPreferences("nnyc-privacy", MODE_PRIVATE);
+    }
+
+    private boolean lockAfterPrivacyDisconnect(String uuid) {
+        return uuid != null && privacyPreferences().getBoolean(uuid, false);
+    }
+
+    private void editPrivacyLock(String uuid) {
+        boolean enabled = lockAfterPrivacyDisconnect(uuid);
+        new android.app.AlertDialog.Builder(this, R.style.NnycStreamPickerTheme)
+                .setTitle(R.string.nnyc_privacy_lock_title)
+                .setMessage(R.string.nnyc_privacy_lock_explanation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(enabled ? R.string.nnyc_privacy_lock_disable : R.string.nnyc_privacy_lock_enable,
+                        (dialog, button) -> {
+                            if (sessionPrivacyRequested) requestPrivacy(enabled ? "privacy-lock-off" : "privacy-lock-on",
+                                    null, result -> privacyPreferences().edit().putBoolean(uuid, !enabled).apply());
+                            else privacyPreferences().edit().putBoolean(uuid, !enabled).apply();
+                        }).show();
     }
 
     private void setPrivacyScreen(boolean enable) {
         if (privacyCommandPending) return;
         if (enable) sessionPrivacyRequested = true;
-        requestPrivacy(enable ? "privacy-on" : "privacy-off", null, result -> {
+        boolean lock = lockAfterPrivacyDisconnect(getIntent().getStringExtra(EXTRA_PC_UUID));
+        String operation = enable ? (lock ? "privacy-on-lock" : "privacy-on") : "privacy-off";
+        requestPrivacy(operation, null, result -> {
             sessionPrivacyRequested = !"off".equals(result.optString("state"));
             streamView.removeCallbacks(renewSessionPrivacy);
             if (sessionPrivacyRequested) schedulePrivacyRenewal();
@@ -1889,10 +1918,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         privacyCommandPending = true;
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
         String address = getIntent().getStringExtra(EXTRA_HOST);
+        boolean startingPrivacy = "privacy-on".equals(operation) || "privacy-on-lock".equals(operation);
         new Thread(() -> {
             try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
-                JSONObject result = client.command(operation, name);
-                if ("privacy-on".equals(operation) && !connected) client.command("privacy-off");
+                JSONObject result = client.command(operation, name, privacySession);
+                if (startingPrivacy && !connected) client.command("privacy-end", null, privacySession);
                 runOnUiThread(() -> {
                     privacyCommandPending = false;
                     if (connected && !isFinishing() && !isDestroyed()) done.accept(result);
@@ -1901,7 +1931,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 runOnUiThread(() -> {
                     privacyCommandPending = false;
                     if (!connected || isFinishing() || isDestroyed()) return;
-                    if ("privacy-on".equals(operation)) releaseSessionPrivacy();
+                    if (startingPrivacy) releaseSessionPrivacy("privacy-off");
                     if ("privacy-renew".equals(operation)) {
                         if (sessionPrivacyRequested) schedulePrivacyRenewal();
                     } else showPrivacyFailure(e);
@@ -1914,7 +1944,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         Toast.makeText(this, PrivacyScreensaverCatalog.describeFailure(this, problem), Toast.LENGTH_LONG).show();
     }
 
-    private void releaseSessionPrivacy() {
+    private void releaseSessionPrivacy(String operation) {
         streamView.removeCallbacks(renewSessionPrivacy);
         if (!sessionPrivacyRequested) return;
         sessionPrivacyRequested = false;
@@ -1923,7 +1953,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (uuid == null || address == null) return;
         new Thread(() -> {
             try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
-                client.command("privacy-off");
+                client.command(operation, null, privacySession);
             } catch (Exception ignored) {
                 // The host expires its own privacy lease if the controller is unreachable.
             }
@@ -2769,7 +2799,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (connecting || connected) {
             releaseFingerInput();
             connecting = connected = false;
-            releaseSessionPrivacy();
+            releaseSessionPrivacy("privacy-end");
             pendingKeyboard = false;
             streamView.removeCallbacks(retryNativeTouchCancel);
             nativeContacts.clear();

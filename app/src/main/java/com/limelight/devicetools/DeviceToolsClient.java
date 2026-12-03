@@ -57,8 +57,13 @@ public final class DeviceToolsClient implements AutoCloseable {
     }
 
     public JSONObject command(String operation, String name) throws Exception {
+        return command(operation, name, null);
+    }
+
+    public JSONObject command(String operation, String name, String session) throws Exception {
         JSONObject header = request(operation);
         if (name != null) header.put("name", name);
+        if (session != null) header.put("session", session);
         try (SSLSocket socket = connect()) {
             writeFrame(new DataOutputStream(socket.getOutputStream()), header);
             return readFrame(new DataInputStream(socket.getInputStream()));

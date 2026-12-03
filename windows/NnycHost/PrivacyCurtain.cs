@@ -17,18 +17,33 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
     private DateTimeOffset expires;
     private bool preview;
     private bool streamLease;
+    private string? controller;
+    private bool lockOnDisconnect;
+    private bool lockPending;
+    private DateTimeOffset retryLockAfter;
     private Bitmap? picture;
     private static readonly TimeSpan StreamTimeout = TimeSpan.FromSeconds(60);
 
-    internal string Dispatch(string operation)
+    internal bool CanObserveLock { get; set; }
+
+    internal string Dispatch(string operation, string? session)
     {
         CheckLease();
+        if (controller != null && controller != session && operation is not ("status" or "privacy-refresh"))
+            throw new InvalidOperationException("隐私屏由另一个连接控制。");
         switch (operation)
         {
             case "privacy-on":
+            case "privacy-on-lock":
+                bool willLock = operation == "privacy-on-lock";
+                if (willLock && (!CanObserveLock || !Guid.TryParse(session, out _)))
+                    throw new InvalidOperationException("Windows 锁屏状态不可用，请关闭断开锁屏后重试。");
+                if (lockPending) throw new InvalidOperationException("Windows 正在锁屏，请稍后重试。");
                 if (windows.Count == 0) StartCover();
                 preview = false;
                 streamLease = true;
+                controller = session;
+                lockOnDisconnect = willLock;
                 expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
                 break;
             case "privacy-renew":
@@ -52,7 +67,22 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
                 expires = DateTimeOffset.UtcNow.AddMinutes(15);
                 break;
             case "privacy-off":
+                if (lockPending) throw new InvalidOperationException("Windows 正在锁屏，请稍后重试。");
                 Dispose();
+                break;
+            case "privacy-end":
+                if (streamLease)
+                {
+                    expires = DateTimeOffset.UtcNow;
+                    EndLease();
+                }
+                break;
+            case "privacy-lock-on":
+            case "privacy-lock-off":
+                if (!streamLease || controller == null || lockPending)
+                    throw new InvalidOperationException("当前连接没有开启隐私屏。");
+                if (!CanObserveLock) throw new InvalidOperationException("Windows 锁屏状态不可用。");
+                lockOnDisconnect = operation == "privacy-lock-on";
                 break;
         }
         return windows.Count == 0 ? "off" : preview ? "trial" : "on";
@@ -87,7 +117,7 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
         foreach (var (modifiers, key, name) in RecoveryKeys)
             if (RegisterHotKey(owner.Handle, HotkeyId, modifiers | NoRepeat, (uint)key))
                 return name;
-        throw new InvalidOperationException("本机屏保恢复快捷键都被占用，无法开启屏保。");
+        throw new InvalidOperationException("本机屏保锁定快捷键都被占用，无法开启屏保。");
     }
 
     private void ReloadPicture()
@@ -100,12 +130,33 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
 
     internal void CheckLease()
     {
-        if (windows.Count == 0) return;
+        if (windows.Count == 0 || lockPending) return;
         var current = Screen.AllScreens.Select(screen => screen.Bounds).ToHashSet();
         if (DateTimeOffset.UtcNow >= expires || windows.Count != current.Count ||
             windows.Any(window => !current.Contains(window.Bounds)))
-            Dispose();
+            EndLease();
     }
+
+    private void EndLease()
+    {
+        if (!lockOnDisconnect)
+        {
+            Dispose();
+            return;
+        }
+        if (!lockPending && DateTimeOffset.UtcNow >= retryLockAfter) LockFromLocal();
+    }
+
+    internal void LockFromLocal()
+    {
+        if (windows.Count == 0 || lockPending) return;
+        if (LockWorkStation()) lockPending = CanObserveLock;
+        else retryLockAfter = DateTimeOffset.UtcNow.AddSeconds(5);
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LockWorkStation();
 
     internal static bool VerifyCaptureExclusion()
     {
@@ -121,6 +172,9 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
         picture?.Dispose();
         picture = null;
         streamLease = preview = false;
+        controller = null;
+        lockOnDisconnect = lockPending = false;
+        retryLockAfter = default;
     }
 
     private sealed class CurtainWindow : Form
@@ -139,7 +193,7 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
             hint = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                Text = $"{PrivacyScreensavers.DefaultTitle}\r\n按 {recovery} 恢复显示", ForeColor = Color.White,
+                Text = $"{PrivacyScreensavers.DefaultTitle}\r\n按 {recovery} 锁定电脑", ForeColor = Color.White,
                 Font = new Font("Segoe UI", 20)
             };
             Controls.Add(hint);

@@ -18,16 +18,16 @@ internal sealed class DeviceToolsServer : IDisposable
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim slots = new(4);
     private readonly string folder;
-    private readonly Func<string, CancellationToken, Task<string>> privacy;
+    private readonly Func<string, string?, CancellationToken, Task<string>> privacy;
     private readonly PrivacyScreensavers? screensavers;
     private readonly Func<X509Certificate, bool> isPairedClient;
     private bool disposed;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private sealed record Request(string? Operation, string? Name, long Size, string? Sha256);
+    private sealed record Request(string? Operation, string? Name, long Size, string? Sha256, string? Session);
 
     internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
-    internal DeviceToolsServer(IPAddress address, string folder, Func<string, CancellationToken, Task<string>> privacy,
+    internal DeviceToolsServer(IPAddress address, string folder, Func<string, string?, CancellationToken, Task<string>> privacy,
         X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort,
         PrivacyScreensavers? screensavers = null)
     {
@@ -99,9 +99,10 @@ internal sealed class DeviceToolsServer : IDisposable
 
     private async Task ExecuteAsync(SslStream stream, Request request, CancellationToken token)
     {
-        if (request.Operation is "status" or "privacy-on" or "privacy-renew" or "privacy-test" or "privacy-keep" or "privacy-off")
+        if (request.Operation is "status" or "privacy-on" or "privacy-on-lock" or "privacy-renew" or "privacy-test" or
+            "privacy-keep" or "privacy-off" or "privacy-end" or "privacy-lock-on" or "privacy-lock-off")
         {
-            string state = await privacy(request.Operation, token);
+            string state = await privacy(request.Operation, request.Session, token);
             await WriteAsync(stream, new { ok = true, state }, token);
             return;
         }
@@ -121,7 +122,7 @@ internal sealed class DeviceToolsServer : IDisposable
             if (request.Operation == "privacy-select")
             {
                 library.Select(request.Name ?? "");
-                await privacy("privacy-refresh", token);
+                await privacy("privacy-refresh", null, token);
             }
             if (request.Operation == "privacy-upload")
             {
@@ -132,7 +133,7 @@ internal sealed class DeviceToolsServer : IDisposable
                 await WriteAsync(stream, new { ok = true }, token);
                 await library.ImportAsync(name, request.Size, hash, stream, token);
             }
-            var state = await privacy("status", token);
+            var state = await privacy("status", null, token);
             await WriteAsync(stream, new { ok = true, state, selected = library.Selected, files = library.List() }, token);
             return;
         }
