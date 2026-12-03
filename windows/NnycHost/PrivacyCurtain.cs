@@ -6,6 +6,13 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
 {
     internal const int HotkeyId = 862;
     private const uint ExcludeFromCapture = 0x11;
+    private const uint NoRepeat = 0x4000, AltCtrl = 0x0003, Shift = 0x0004;
+    private static readonly (uint Modifiers, Keys Key, string Name)[] RecoveryKeys =
+    [
+        (AltCtrl, Keys.P, "Ctrl + Alt + P"),
+        (AltCtrl | Shift, Keys.P, "Ctrl + Alt + Shift + P"),
+        (AltCtrl | Shift, Keys.F9, "Ctrl + Alt + Shift + F9")
+    ];
     private readonly List<CurtainWindow> windows = [];
     private DateTimeOffset expires;
     private bool preview;
@@ -55,14 +62,13 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             throw new InvalidOperationException("隐私屏保需要 Windows 10 2004 或更新版本。");
-        if (!RegisterHotKey(owner.Handle, HotkeyId, 0x4003, (uint)Keys.P))
-            throw new InvalidOperationException("无法注册本机恢复键 Ctrl+Alt+P，请先退出占用该快捷键的软件。");
+        string recovery = RegisterRecoveryKey();
         try
         {
             picture = screensavers.LoadSelected();
             foreach (Screen screen in Screen.AllScreens)
             {
-                var curtain = new CurtainWindow(screen.Bounds);
+                var curtain = new CurtainWindow(screen.Bounds, recovery);
                 windows.Add(curtain);
                 curtain.SetPicture(picture);
                 curtain.ShowCover();
@@ -74,6 +80,14 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
             Dispose();
             throw;
         }
+    }
+
+    private string RegisterRecoveryKey()
+    {
+        foreach (var (modifiers, key, name) in RecoveryKeys)
+            if (RegisterHotKey(owner.Handle, HotkeyId, modifiers | NoRepeat, (uint)key))
+                return name;
+        throw new InvalidOperationException("本机屏保恢复快捷键都被占用，无法开启屏保。");
     }
 
     private void ReloadPicture()
@@ -95,7 +109,7 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
 
     internal static bool VerifyCaptureExclusion()
     {
-        using var fixture = new CurtainWindow(new Rectangle(-10000, -10000, 64, 64));
+        using var fixture = new CurtainWindow(new Rectangle(-10000, -10000, 64, 64), "");
         return fixture.ApplyCaptureExclusion();
     }
 
@@ -113,7 +127,7 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
     {
         private readonly Label hint;
 
-        internal CurtainWindow(Rectangle bounds)
+        internal CurtainWindow(Rectangle bounds, string recovery)
         {
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;
@@ -125,7 +139,7 @@ internal sealed class PrivacyCurtain(Form owner, PrivacyScreensavers screensaver
             hint = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                Text = PrivacyScreensavers.RecoveryText, ForeColor = Color.White,
+                Text = $"{PrivacyScreensavers.DefaultTitle}\r\n按 {recovery} 恢复显示", ForeColor = Color.White,
                 Font = new Font("Segoe UI", 20)
             };
             Controls.Add(hint);

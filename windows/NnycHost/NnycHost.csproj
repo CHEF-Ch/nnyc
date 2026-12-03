@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.3.10-preview</Version>
+    <Version>0.3.11-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(SunshineInstaller)' != ''">

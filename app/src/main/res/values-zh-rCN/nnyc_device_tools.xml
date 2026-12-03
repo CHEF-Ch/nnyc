@@ -23,7 +23,7 @@
     <string name="nnyc_tools_privacy_off">关闭隐私屏保</string>
     <string name="nnyc_privacy_off_status">隐私屏保已关闭。</string>
     <string name="nnyc_tools_host_unavailable">请连接已配对的电脑，再使用设备工具。</string>
-    <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。在电脑按 Ctrl+Alt+P 可恢复显示。</string>
+    <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。按电脑屏保上显示的快捷键可恢复画面。</string>
     <string name="nnyc_privacy_library">屏保图库</string>
     <string name="nnyc_privacy_default">默认深色屏保</string>
     <string name="nnyc_privacy_change">更换屏保</string>

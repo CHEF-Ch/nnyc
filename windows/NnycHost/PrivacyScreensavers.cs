@@ -7,7 +7,7 @@ internal sealed class PrivacyScreensavers(string folder)
 {
     internal const long MaxImageBytes = 16 * 1024 * 1024;
     internal static readonly Color Background = Color.FromArgb(28, 32, 38);
-    internal const string RecoveryText = "nnyc 隐私屏保\r\n按 Ctrl + Alt + P 恢复显示";
+    internal const string DefaultTitle = "nnyc 隐私屏保";
     private readonly string selection = Path.Combine(folder, "selected.txt");
 
     internal string Selected
@@ -59,7 +59,7 @@ internal sealed class PrivacyScreensavers(string folder)
             {
                 using var font = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
                 using var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                canvas.DrawString(RecoveryText, font, Brushes.White, new RectangleF(0, 0, width, height), align);
+                canvas.DrawString(DefaultTitle, font, Brushes.White, new RectangleF(0, 0, width, height), align);
             }
             else
             {
