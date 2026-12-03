@@ -67,7 +67,7 @@
 
         <Button
             android:id="@+id/manuallyAddPc"
-            style="@style/NnycHomeButton"
+            style="@style/NnycPrimaryButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/nnyc_add_device" />

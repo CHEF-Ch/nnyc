@@ -64,6 +64,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private PcGridAdapter pcGridAdapter;
     private ShortcutHelper shortcutHelper;
     private static final int ADD_HOST_REQUEST = 42;
+    private AssistedPairingCode pendingPairCode;
+    private String pendingPairHost;
+    public static final String EXPECTED_HOST = "expected-pair-host";
     private boolean desktopLaunchPending;
     private boolean pairingInProgress;
     private String openDesktopAfterPairing;
@@ -81,11 +84,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     // Wait for the binder to be ready
                     localBinder.waitForReady();
 
-                    // Now make the binder visible
-                    managerBinder = localBinder;
-
-                    // Start updates
-                    startComputerUpdates();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        managerBinder = localBinder;
+                        startComputerUpdates();
+                        tryPendingPair();
+                    });
 
                     // Force a keypair to be generated early to avoid discovery delays
                     new AndroidCryptoProvider(PcView.this).getClientCertificate();
@@ -320,6 +324,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         inForeground = true;
         startComputerUpdates();
+        tryPendingPair();
     }
 
     @Override
@@ -411,7 +416,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != ADD_HOST_REQUEST || resultCode != RESULT_OK || data == null || managerBinder == null) {
+        if (requestCode != ADD_HOST_REQUEST || resultCode != RESULT_OK || data == null) {
             return;
         }
         AssistedPairingCode code = AssistedPairingCode.parse(data.getStringExtra(AddComputerManually.EXTRA_PAIR_CODE));
@@ -419,7 +424,21 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             Toast.makeText(this, R.string.nnyc_pair_code_expired, Toast.LENGTH_LONG).show();
             return;
         }
-        ComputerDetails host = managerBinder.getComputer(data.getStringExtra(AddComputerManually.EXTRA_HOST_UUID));
+        pendingPairHost = data.getStringExtra(AddComputerManually.EXTRA_HOST_UUID);
+        pendingPairCode = code;
+        tryPendingPair();
+    }
+
+    private void tryPendingPair() {
+        if (!inForeground || managerBinder == null || pendingPairCode == null || pairingInProgress) return;
+        AssistedPairingCode code = pendingPairCode;
+        pendingPairCode = null;
+        ComputerDetails host = pendingPairHost == null ? null : managerBinder.getComputer(pendingPairHost);
+        pendingPairHost = null;
+        if (!code.isFresh(System.currentTimeMillis() / 1000)) {
+            Toast.makeText(this, R.string.nnyc_pair_code_expired, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (host != null) {
             doPair(host, code);
         } else {
@@ -428,7 +447,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     }
 
     private void doPair(ComputerDetails computer) {
-        doPair(computer, null);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(computer.name)
+                .setMessage(R.string.nnyc_pair_methods)
+                .setPositiveButton(R.string.nnyc_pair_by_code, (dialog, which) -> startActivityForResult(
+                        new Intent(this, AddComputerManually.class).putExtra(EXPECTED_HOST, computer.uuid), ADD_HOST_REQUEST))
+                .setNeutralButton(R.string.nnyc_pair_by_pin, (dialog, which) -> doPair(computer, null))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void doPair(final ComputerDetails computer, AssistedPairingCode code) {
@@ -467,7 +493,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     else {
                         String pin = code == null ? PairingManager.generatePinString() : code.pin;
                         String prompt = code == null
-                                ? getString(R.string.pair_pairing_msg) + " " + pin + "\n\n" + getString(R.string.pair_pairing_help)
+                                ? getString(R.string.pair_pairing_msg) + " " + pin + "\n\n" + getString(R.string.nnyc_pin_in_host)
                                 : getString(R.string.nnyc_pair_waiting_for_host);
                         Dialog.displayDialog(PcView.this, getString(R.string.pair_pairing_title), prompt, false);
                         PairingManager pm = httpConn.getPairingManager();

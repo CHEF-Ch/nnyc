@@ -38,12 +38,10 @@
 
             <Button
                 android:id="@+id/nnyc_scan_host"
-                style="@style/NnycHomeButton"
+                style="@style/NnycPrimaryButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
-                android:background="@drawable/nnyc_primary_action"
-                android:textColor="@color/nnyc_home_surface"
                 android:text="@string/nnyc_scan_host" />
 
             <LinearLayout

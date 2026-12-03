@@ -89,7 +89,7 @@
 
         <Button
             android:id="@+id/nnyc_open_desktop"
-            style="@style/NnycHomeButton"
+            style="@style/NnycPrimaryButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:focusable="false"

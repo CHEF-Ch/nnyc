@@ -65,4 +65,9 @@
     <string name="nnyc_key_down">Down</string>
     <string name="nnyc_key_left">Left</string>
     <string name="nnyc_key_right">Right</string>
+    <string name="nnyc_pair_methods">On the PC, open nnyc and choose Allow control of this PC, then Pair by QR. Scan the code or paste the invitation.</string>
+    <string name="nnyc_pair_by_code">Use pairing invitation</string>
+    <string name="nnyc_pair_by_pin">Use PIN</string>
+    <string name="nnyc_pin_in_host">In nnyc on the host, choose Allow control of this PC, then Enter client PIN.</string>
+    <string name="nnyc_pair_different_host">The invitation is for a different PC. Scan the selected PC’s code.</string>
 </resources>

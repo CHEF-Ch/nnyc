@@ -215,7 +215,13 @@ public class AddComputerManually extends Activity {
                 Toast.makeText(AddComputerManually.this, getResources().getString(R.string.addpc_success), Toast.LENGTH_LONG).show();
 
                 if (!isFinishing()) {
-                    // Close the activity
+                    String expectedHost = getIntent().getStringExtra(com.limelight.PcView.EXPECTED_HOST);
+                    if (expectedHost != null && !expectedHost.equals(connectedHostUuid)) {
+                        scannedPairingCode = null;
+                        hostText.setText("");
+                        Toast.makeText(AddComputerManually.this, R.string.nnyc_pair_different_host, Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if (request.pairingCode() != null && connectedHostUuid != null) {
                         setResult(RESULT_OK, new Intent()
                                 .putExtra(EXTRA_PAIR_CODE, request.pairingCode())
@@ -424,6 +430,7 @@ public class AddComputerManually extends Activity {
             return;
         }
         hostText.setText(authority);
+        if (pairingCode != null) handleDoneEvent();
     }
 
     // Returns true if the event should be eaten
@@ -449,7 +456,7 @@ public class AddComputerManually extends Activity {
         boolean usePairingCode = pairing != null && pairing.authority.equals(hostAddress);
         if (usePairingCode && !pairing.isFresh(System.currentTimeMillis() / 1000)) {
             scannedPairingCode = null;
-            hostText.setText(hostAddress);
+            hostText.setText("");
             Toast.makeText(this, R.string.nnyc_pair_code_expired, Toast.LENGTH_LONG).show();
             return true;
         }

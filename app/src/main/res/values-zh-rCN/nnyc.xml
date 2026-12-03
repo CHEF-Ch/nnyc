@@ -57,4 +57,9 @@
     <string name="nnyc_key_down">下方向键</string>
     <string name="nnyc_key_left">左方向键</string>
     <string name="nnyc_key_right">右方向键</string>
+    <string name="nnyc_pair_methods">在电脑 nnyc 中选「允许控制本机 → 开始扫码配对」。可扫描二维码，也可粘贴邀请。</string>
+    <string name="nnyc_pair_by_code">使用配对邀请</string>
+    <string name="nnyc_pair_by_pin">使用数字 PIN</string>
+    <string name="nnyc_pin_in_host">在电脑的 nnyc 中选「允许控制本机 → 输入控制端 PIN」，核对设备后输入此码。</string>
+    <string name="nnyc_pair_different_host">此邀请来自另一台电脑。请扫描所选电脑的配对码。</string>
 </resources>

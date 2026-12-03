@@ -1,10 +1,16 @@
 <resources>
-    <style name="NnycHomeButton" parent="@android:style/Widget.Material.Button.Borderless">
+    <style name="NnycHomeButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/nnyc_secondary_action</item>
+        <item name="android:layout_margin">3dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textColor">@color/nnyc_home_action</item>
         <item name="android:paddingStart">10dp</item>
         <item name="android:paddingEnd">10dp</item>
+    </style>
+    <style name="NnycPrimaryButton" parent="NnycHomeButton">
+        <item name="android:background">@drawable/nnyc_primary_action</item>
+        <item name="android:textColor">@color/nnyc_home_surface</item>
     </style>
 </resources>
