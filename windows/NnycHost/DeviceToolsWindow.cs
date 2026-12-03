@@ -19,7 +19,7 @@ internal sealed class DeviceToolsWindow : Form
     internal DeviceToolsWindow(IPAddress address)
     {
         this.address = address;
-        curtain = new PrivacyCurtain(this, screensavers);
+        curtain = new PrivacyCurtain(screensavers);
         Text = "nnyc · 设备工具";
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
@@ -118,11 +118,6 @@ internal sealed class DeviceToolsWindow : Form
 
     protected override void WndProc(ref Message message)
     {
-        if (message.Msg == 0x0312 && message.WParam.ToInt32() == PrivacyCurtain.HotkeyId)
-        {
-            curtain.LockFromLocal();
-            return;
-        }
         if (message.Msg == 0x02B1 && message.WParam.ToInt32() == 7) curtain.Dispose();
         base.WndProc(ref message);
     }

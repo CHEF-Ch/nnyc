@@ -37,7 +37,13 @@ public final class PrivacyScreensaverPicker {
         Context styled = new ContextThemeWrapper(activity, theme);
         int windowWidth = styled.getResources().getConfiguration().screenWidthDp;
         int windowHeight = styled.getResources().getConfiguration().screenHeightDp;
-        int count = 1 + catalog.files().length;
+        int count = catalog.files().length;
+        if (count == 0) {
+            new AlertDialog.Builder(activity, theme).setTitle(R.string.nnyc_privacy_change)
+                    .setMessage(R.string.nnyc_privacy_gallery_empty)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
         int columns = Math.max(1, Math.min(Math.min(4, count), (windowWidth - 60) / 145));
         int rows = (count + columns - 1) / columns;
         int width = Math.min(windowWidth - 20, Math.max(280, 178 * columns + 32));
@@ -98,8 +104,8 @@ public final class PrivacyScreensaverPicker {
             this.error = error;
         }
 
-        @Override public int getCount() { return 1 + catalog.files().length; }
-        @Override public String getItem(int position) { return position == 0 ? "" : catalog.files()[position - 1]; }
+        @Override public int getCount() { return catalog.files().length; }
+        @Override public String getItem(int position) { return catalog.files()[position]; }
         @Override public long getItemId(int position) { return position; }
         boolean hasPreview(int position) { return previews.get(position) != null; }
 
@@ -125,7 +131,7 @@ public final class PrivacyScreensaverPicker {
             border.setStroke(dp(activity, selected ? 3 : 1), selected ? highlight : 0xFF59616E);
             tile.setBackground(border);
             tile.setSelected(selected);
-            tile.setContentDescription(position == 0 ? activity.getText(R.string.nnyc_privacy_default) : name);
+            tile.setContentDescription(name);
             Bitmap preview = previews.get(position);
             ((ImageView) tile.getChildAt(0)).setImageBitmap(preview);
             if (preview == null && !closed && requested.add(position)) loadPreview(position, name);

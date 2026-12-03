@@ -7,7 +7,6 @@ internal sealed class PrivacyScreensavers(string folder)
 {
     internal const long MaxImageBytes = 16 * 1024 * 1024;
     internal static readonly Color Background = Color.FromArgb(28, 32, 38);
-    internal const string DefaultTitle = "nnyc 隐私屏保";
     private const string StarterPrefix = "Nnyc.Privacy.Starter.";
     private static readonly System.Reflection.Assembly HostAssembly = typeof(PrivacyScreensavers).Assembly;
     private static readonly Dictionary<string, string> StarterImages = HostAssembly.GetManifestResourceNames()
@@ -19,9 +18,10 @@ internal sealed class PrivacyScreensavers(string folder)
     {
         get
         {
-            if (!File.Exists(selection)) return "";
-            string name = File.ReadAllText(selection);
-            return IsImageName(name) && (File.Exists(Path.Combine(folder, name)) || StarterImages.ContainsKey(name)) ? name : "";
+            string name = File.Exists(selection) ? File.ReadAllText(selection) : "";
+            if (IsImageName(name) && (File.Exists(Path.Combine(folder, name)) || StarterImages.ContainsKey(name)))
+                return name;
+            return List().FirstOrDefault() ?? "";
         }
     }
 
@@ -65,13 +65,7 @@ internal sealed class PrivacyScreensavers(string folder)
         using (var canvas = Graphics.FromImage(thumbnail))
         {
             canvas.Clear(Background);
-            if (name.Length == 0)
-            {
-                using var font = new Font("Segoe UI", 15, GraphicsUnit.Pixel);
-                using var align = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                canvas.DrawString(DefaultTitle, font, Brushes.White, new RectangleF(0, 0, width, height), align);
-            }
-            else
+            if (name.Length != 0)
             {
                 ValidateImageName(name);
                 using var image = Load(name);

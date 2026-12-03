@@ -25,7 +25,8 @@
     <string name="nnyc_tools_host_unavailable">Connect to a paired PC to use Device tools.</string>
     <string name="nnyc_tools_privacy_on_status">Privacy screen enabled. Use the shortcut shown on the PC to restore the display.</string>
     <string name="nnyc_privacy_library">Screensaver library</string>
-    <string name="nnyc_privacy_default">Default dark screensaver</string>
+    <string name="nnyc_privacy_default">Solid cover</string>
+    <string name="nnyc_privacy_gallery_empty">Add a picture in the screensaver library to choose it here.</string>
     <string name="nnyc_privacy_change">Change screensaver</string>
     <string name="nnyc_privacy_preview_failed">Some previews couldn’t load. Reopen the picker to retry.</string>
     <string name="nnyc_privacy_change_current">Change screensaver (%1$s)</string>
