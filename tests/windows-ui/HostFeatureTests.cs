@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using NnycHost;
 
@@ -49,6 +50,8 @@ internal static class HostFeatureTests
             if (SetupInstall.IsWelcomeRedirect(pinRequest, status, location))
                 throw new Exception($"Unexpected welcome redirect acceptance: {status} {location}.");
 
+        TestInstallerUpgrade();
+
         var virtualTarget = Guid.NewGuid();
         var profile = PrivacyDisplayProfile.Build(virtualTarget, new HashSet<Guid> { virtualTarget });
         if (profile["output_name"] != virtualTarget.ToString("B") ||
@@ -83,6 +86,52 @@ internal static class HostFeatureTests
             directory.Delete();
         }
         Console.WriteLine("PASS scoped firewall inputs, normalized /welcome redirects, verified virtual display policy and bounded transfer inbox with rollback on failure.");
+    }
+
+    private static void TestInstallerUpgrade()
+    {
+        DirectoryInfo install = Directory.CreateTempSubdirectory("nnyc-upgrade-test-");
+        string destination = Path.Combine(install.FullName, "nnyc-host.exe");
+        string staged = Path.Combine(install.FullName, "new.tmp");
+        try
+        {
+            File.WriteAllText(destination, "previous");
+            File.WriteAllText(staged, "updated");
+            using (FileStream locked = File.Open(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                try
+                {
+                    SetupInstall.PublishImage(staged, destination);
+                    throw new Exception("The exclusively locked image was replaced.");
+                }
+                catch (IOException error) when (error.Message.Contains(destination, StringComparison.Ordinal)) { }
+            }
+            if (File.ReadAllText(destination) != "previous" || File.ReadAllText(staged) != "updated")
+                throw new Exception("The failed update changed either image.");
+
+            string ping = Path.Combine(Environment.SystemDirectory, "ping.exe");
+            File.Copy(ping, destination, overwrite: true);
+            using Process running = Process.Start(new ProcessStartInfo(destination, "-n 30 127.0.0.1")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            }) ?? throw new Exception("The running-image fixture did not start.");
+            try
+            {
+                SetupInstall.PublishImage(staged, destination);
+                string backup = Directory.GetFiles(Path.Combine(install.FullName, "backup"), "*.bak").Single();
+                if (running.HasExited || File.ReadAllText(destination) != "updated" ||
+                    !File.ReadAllBytes(backup).SequenceEqual(File.ReadAllBytes(ping)))
+                    throw new Exception("The live update did not preserve the running image and publish the replacement.");
+            }
+            finally
+            {
+                if (!running.HasExited) running.Kill();
+                running.WaitForExit();
+            }
+        }
+        finally { install.Delete(true); }
     }
 
     private static async Task MustFail<T>(Func<Task> action) where T : Exception

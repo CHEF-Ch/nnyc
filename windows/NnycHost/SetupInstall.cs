@@ -294,7 +294,7 @@ internal static class SetupInstall
             try
             {
                 File.Copy(source, staged);
-                File.Move(staged, destination, true);
+                PublishImage(staged, destination);
             }
             finally { File.Delete(staged); }
         }
@@ -307,6 +307,51 @@ internal static class SetupInstall
         shortcut.Save();
         return destination;
     }
+
+    // Windows may allow renaming a mapped executable even when it cannot replace it directly.
+    internal static void PublishImage(string staged, string destination)
+    {
+        try
+        {
+            File.Move(staged, destination, true);
+            return;
+        }
+        catch (Exception error) when (IsOccupied(error) && File.Exists(destination)) { }
+
+        string backups = Path.Combine(Path.GetDirectoryName(destination)!, "backup");
+        string backup = Path.Combine(backups, $"nnyc-host-{DateTime.UtcNow:yyyyMMddTHHmmss}-{Guid.NewGuid():N}.bak");
+        try
+        {
+            Directory.CreateDirectory(backups);
+            File.Move(destination, backup);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException(HostText.Format("HostImageOccupied", destination), error);
+        }
+
+        try
+        {
+            File.Move(staged, destination);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            try { File.Move(backup, destination); }
+            catch (Exception restore) when (restore is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException(HostText.Format("HostImageBackupKept", destination, backup),
+                    new AggregateException(error, restore));
+            }
+            throw new IOException(HostText.Format("HostImagePublishFailed", destination), error);
+        }
+    }
+
+    private static bool IsOccupied(Exception error) => error switch
+    {
+        UnauthorizedAccessException => true,
+        IOException io => (io.HResult & 0xFFFF) is 5 or 32,
+        _ => false
+    };
 
     internal static Task<string> InstallHelperAsync(string folder) =>
         Task.Run(() => InstallHelper(folder));

@@ -195,6 +195,15 @@
   <data name="HostHeading" xml:space="preserve">
     <value>nnyc  主机连接</value>
   </data>
+  <data name="HostImageBackupKept" xml:space="preserve">
+    <value>无法更新 {0}：新版本写入失败，且无法自动恢复。原版本已保留在 {1}。</value>
+  </data>
+  <data name="HostImageOccupied" xml:space="preserve">
+    <value>无法更新 {0}：无法移动旧版文件。请关闭正在运行的 nnyc 并确认安装目录可写，然后重试。</value>
+  </data>
+  <data name="HostImagePublishFailed" xml:space="preserve">
+    <value>无法更新 {0}：新版本写入失败，已恢复原版本。</value>
+  </data>
   <data name="HostNetworkCheckFailed" xml:space="preserve">
     <value>无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。</value>
   </data>
