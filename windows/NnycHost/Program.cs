@@ -39,12 +39,13 @@ internal static class Program
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             string? helper = Environment.ProcessPath;
-            if (identity.User?.Value != account || helper == null || mode is not ("private-lan" or "peers")) return 5;
+            if (identity.User?.Value != account || helper == null || mode is not ("private-lan" or "peers" or "easytier")) return 5;
             try
             {
                 if (mode == "private-lan") FirewallAccess.ApplyPrivateLan(helper);
-                else if (IPAddress.TryParse(local, out IPAddress? localAddress)) FirewallAccess.ApplyPeers(helper, localAddress, peers);
-                else return 87;
+                else if (!IPAddress.TryParse(local, out IPAddress? localAddress)) return 87;
+                else if (mode == "easytier") FirewallAccess.ApplyEasyTier(helper, localAddress);
+                else FirewallAccess.ApplyPeers(helper, localAddress, peers);
                 return 0;
             }
             catch (ArgumentException) { return 87; }
@@ -89,8 +90,13 @@ internal static class HostCode
     internal static string Format(IPAddress address) =>
         $"nnyc://{(address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString())}:47989/v1";
 
-    internal static string Pairing(IPAddress address, string pin, string request, string fingerprint, long expiry) =>
-        FormattableString.Invariant($"{Format(address)[..^2]}v2?pin={pin}&request={request}&cert={fingerprint}&expires={expiry}");
+    internal static string Pairing(IPAddress address, string pin, string request, string fingerprint, long expiry,
+        IPAddress? backup = null)
+    {
+        string fields = FormattableString.Invariant($"pin={pin}&request={request}&cert={fingerprint}&expires={expiry}");
+        return backup == null ? $"{Format(address)[..^2]}v2?{fields}"
+            : $"{Format(address)[..^2]}v3?{fields}&backup={backup}:47989";
+    }
 
     internal static byte[] Render(IPAddress address) => Render(Format(address));
 
@@ -309,7 +315,10 @@ internal sealed class HostWindow : Form
                 hostStatus.Text = HostText.Get("LocalSunshineConnected");
                 do
                 {
-                    using var window = new PairingWindow(address, api);
+                    var route = EasyTierRoute.Find(address);
+                    IPAddress? backup = route != null && !route.Address.Equals(address) && FirewallAccess.IsEasyTierAllowed(route)
+                        ? route.Address : null;
+                    using var window = new PairingWindow(address, api, backup);
                     result = window.ShowDialog(this);
                 } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
             }
@@ -318,7 +327,8 @@ internal sealed class HostWindow : Form
                 hostStatus.Text = HostText.Get("SunshineAcceptedPairing");
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
-            or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
+            or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException
+            or System.Runtime.InteropServices.COMException)
         {
             if (!IsDisposed) hostStatus.Text = HostText.Format("PairingFailedWithDetails", e.Message);
         }

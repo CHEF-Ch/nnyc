@@ -21,8 +21,10 @@ nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合
 ### EasyTier 备用连接
 
 1. Windows 在整合安装器里勾选「安装 EasyTier」，或在「允许控制本机」页面点击 EasyTier。Android 在「设置 → 高级 → EasyTier」从随附的 ARM64 安装包安装，随后按 Android 提示授权 VPN。
-2. 两端在 EasyTier 中加入同一个虚拟网络。电脑端刷新地址，在 nnyc 选择电脑的 EasyTier 地址，打开「防火墙」并批准手机或平板的 EasyTier 地址。
-3. Android 在原主机卡片菜单打开「备用地址」，保存电脑的 EasyTier 地址。nnyc 会先选可达的原有地址，主机探测失败后转用备用地址。已有配对可以直接使用同一张主机卡片。
+2. 两端在 EasyTier 中加入同一个虚拟网络。Windows 在「允许控制本机 → 防火墙」点击「授权 EasyTier 串流」，确认管理员授权。nnyc 会根据检测到的 EasyTier 网卡和网段配置 Sunshine 规则。若有多个 EasyTier 地址，可先从主机地址列表选择目标。
+3. Windows 以校园地址生成配对邀请。用 Android nnyc 扫码后，应用会在 Sunshine 配对确认并核对证书后保存备用地址。已配对设备可以从首页「添加设备」扫码刷新备用地址。校园网探测不可达时，nnyc 才使用备用地址。
+
+若手机和平板已在组网中，换 Wi‑Fi 后仍使用其 EasyTier 地址。也可在原主机卡片中手动填写或移除备用地址。Windows 的「授权 EasyTier 串流」只管理显示名称以 `nnyc EasyTier` 开头的规则，可在 Windows 防火墙高级设置中按名称撤销。使用旧版 Android 时，可继续在「显示手动地址码」添加地址并使用数字 PIN。
 
 随附组件使用 [EasyTier 2.6.4](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4)，对应源码及许可见 [上游源码](https://github.com/EasyTier/EasyTier/tree/v2.6.4) 和 [LGPL-3.0](https://github.com/EasyTier/EasyTier/blob/v2.6.4/LICENSE)。组网地址可达性取决于两端的 EasyTier 配置以及网络连通性。备用路径可用时，nnyc 继续使用 Sunshine 与 Moonlight 的原有串流协议。
 

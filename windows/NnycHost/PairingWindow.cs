@@ -7,6 +7,7 @@ namespace NnycHost;
 internal sealed class PairingWindow : Form
 {
     private readonly SunshinePairingApi api;
+    private readonly string scanPrompt;
     private readonly string request = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
     private readonly string pin = RandomNumberGenerator.GetInt32(10000).ToString("D4", CultureInfo.InvariantCulture);
     private readonly DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(2);
@@ -24,9 +25,11 @@ internal sealed class PairingWindow : Form
     private PendingPairing? current;
     private bool deciding;
 
-    public PairingWindow(IPAddress address, SunshinePairingApi api)
+    public PairingWindow(IPAddress address, SunshinePairingApi api, IPAddress? backup = null)
     {
         this.api = api;
+        scanPrompt = HostText.Get(backup == null ? "PairingScanPrompt" : "PairingScanEasyTierPrompt");
+        status.Text = scanPrompt;
         Text = HostText.Get("ScanPairingTitle");
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
@@ -48,7 +51,7 @@ internal sealed class PairingWindow : Form
         layout.Controls.Add(remaining, 0, 2);
         layout.Controls.Add(actions, 0, 3);
         Controls.Add(layout);
-        string code = HostCode.Pairing(address, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds());
+        string code = HostCode.Pairing(address, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds(), backup);
         copy.Click += (_, _) => {
             if (DateTimeOffset.UtcNow >= expires || qr.Image == null) return;
             try { Clipboard.SetText(code); copy.Text = HostText.Get("Copied"); }
@@ -95,7 +98,7 @@ internal sealed class PairingWindow : Form
             current = matching.Length == 1 ? matching[0] : null;
             allow.Enabled = deny.Enabled = current != null;
             status.Text = current != null ? HostText.Format("PairingRequestFrom", current.Address)
-                : HostText.Get("PairingScanPrompt");
+                : scanPrompt;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

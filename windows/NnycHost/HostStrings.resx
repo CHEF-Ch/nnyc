@@ -669,6 +669,21 @@
     <value>无法打开 EasyTier。{0}</value>
   </data>
   <data name="EasyTierHostHint" xml:space="preserve">
-    <value>在 EasyTier 加入同一虚拟网络后，点击「刷新地址」，选本机的 EasyTier 地址，再到「防火墙」批准控制端的组网地址。</value>
+    <value>两端加入同一 EasyTier 网络后，在「防火墙」中授权 EasyTier 串流。随后扫码配对会自动保存备用地址。</value>
+  </data>
+  <data name="EasyTierApprove" xml:space="preserve">
+    <value>授权 EasyTier 串流</value>
+  </data>
+  <data name="EasyTierApproveScope" xml:space="preserve">
+    <value>允许虚拟网卡 {0} 上的组网段 {1} 访问 Sunshine 串流端口。</value>
+  </data>
+  <data name="EasyTierScopeReady" xml:space="preserve">
+    <value>EasyTier 串流规则已写入。使用校园地址生成配对邀请时会带上备用地址。</value>
+  </data>
+  <data name="EasyTierScopeUnavailable" xml:space="preserve">
+    <value>所选 EasyTier 地址已变更，请刷新地址后重试。</value>
+  </data>
+  <data name="PairingScanEasyTierPrompt" xml:space="preserve">
+    <value>请用 nnyc 扫码配对。此次邀请包含 EasyTier 备用地址。</value>
   </data>
 </root>

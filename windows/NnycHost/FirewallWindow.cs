@@ -8,6 +8,8 @@ internal sealed class FirewallWindow : Form
 {
     private readonly IPAddress? local;
     private readonly StatusLabel status = new();
+    private readonly Button easyTier = new() { Text = HostText.Get("EasyTierApprove"), AutoSize = true };
+    private readonly EasyTierRoute? easyTierRoute;
     private readonly TextBox peers = new() { Dock = DockStyle.Top, Multiline = true, Height = 64, ScrollBars = ScrollBars.Vertical };
     private readonly Button privateLan = new() { Text = HostText.Get("FirewallRepairLan"), AutoSize = true };
     private readonly Button approve = new() { Text = HostText.Get("FirewallApprovePeers"), AutoSize = true };
@@ -16,6 +18,7 @@ internal sealed class FirewallWindow : Form
     internal FirewallWindow(IPAddress? local)
     {
         this.local = local;
+        easyTierRoute = EasyTierRoute.Find(local);
         Text = HostText.Get("FirewallTitle");
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
@@ -38,6 +41,12 @@ internal sealed class FirewallWindow : Form
         }
         layout.Controls.Add(peers);
         layout.Controls.Add(approve);
+        if (easyTierRoute is { } route)
+        {
+            layout.Controls.Add(new StatusLabel { Text = HostText.Format("EasyTierApproveScope", route.InterfaceName, route.Subnet) });
+            layout.Controls.Add(easyTier);
+            easyTier.Click += async (_, _) => await RepairAsync(route.Address, easyTierScope: true);
+        }
         layout.Controls.Add(status);
         Controls.Add(layout);
         WindowTheme.Apply(this, privateLan);
@@ -46,17 +55,18 @@ internal sealed class FirewallWindow : Form
         FormClosing += (_, e) => { if (working && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
     }
 
-    private async Task RepairAsync(IPAddress? address)
+    private async Task RepairAsync(IPAddress? address, bool easyTierScope = false)
     {
         working = true;
-        privateLan.Enabled = approve.Enabled = peers.Enabled = false;
+        privateLan.Enabled = approve.Enabled = peers.Enabled = easyTier.Enabled = false;
         status.Text = HostText.Get("FirewallRepairing");
         try
         {
-            int result = await FirewallAccess.RepairAsync(address, peers.Text);
+            int result = easyTierScope ? await FirewallAccess.RepairEasyTierAsync(address!)
+                : await FirewallAccess.RepairAsync(address, peers.Text);
             status.Text = result switch
             {
-                0 => HostText.Get("FirewallReady"),
+                0 => HostText.Get(easyTierScope ? "EasyTierScopeReady" : "FirewallReady"),
                 SetupInstall.ElevationCancelled => HostText.Get("ElevationCancelled"),
                 87 => HostText.Get("FirewallAddressUnavailable"),
                 _ => HostText.Format("FirewallRepairCode", result)
@@ -67,7 +77,7 @@ internal sealed class FirewallWindow : Form
         finally
         {
             working = false;
-            privateLan.Enabled = true;
+            privateLan.Enabled = easyTier.Enabled = true;
             approve.Enabled = peers.Enabled = local != null;
         }
     }

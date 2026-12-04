@@ -60,6 +60,38 @@ internal static class FirewallAccess
         Apply(helperPath, $"Peers {address}", AllProfiles, address, NormalizePeers(remote, local.AddressFamily));
     }
 
+    internal static void ApplyEasyTier(string helperPath, IPAddress local)
+    {
+        EasyTierRoute? route = EasyTierRoute.Find(local);
+        if (route == null || !route.Address.Equals(local))
+            throw new ArgumentException(HostText.Get("EasyTierScopeUnavailable"));
+        Apply(helperPath, $"EasyTier {AddressText(local)}", AllProfiles,
+            AddressText(local), route.Subnet, route.InterfaceName);
+    }
+
+    internal static bool IsEasyTierAllowed(EasyTierRoute route)
+    {
+        try
+        {
+            dynamic policy = FirewallPolicy();
+            foreach (string suffix in new[] { "Sunshine TCP", "Sunshine UDP" })
+            {
+                object? raw = FindRule(policy, $"nnyc EasyTier {AddressText(route.Address)} {suffix}");
+                if (raw == null) return false;
+                dynamic rule = raw;
+                var interfaces = rule.Interfaces as Array;
+                if (!(bool)rule.Enabled || NormalizePeers((string)rule.LocalAddresses) != AddressText(route.Address) ||
+                    NormalizePeers((string)rule.RemoteAddresses) != route.Subnet ||
+                    interfaces == null || interfaces.Length != 1 ||
+                    !Equals(interfaces.GetValue(interfaces.GetLowerBound(0)), route.InterfaceName))
+                    return false;
+            }
+            return true;
+        }
+        catch (Exception error) when (error is ArgumentException or System.Runtime.InteropServices.COMException)
+        { return false; }
+    }
+
     internal static string ReadPeers(IPAddress local)
     {
         string name = $"nnyc Peers {AddressText(local)} Sunshine TCP";
@@ -67,15 +99,21 @@ internal static class FirewallAccess
         return rule is null ? "" : ((dynamic)rule).RemoteAddresses;
     }
 
-    internal static async Task<int> RepairAsync(IPAddress? local = null, string remote = "")
+    internal static Task<int> RepairEasyTierAsync(IPAddress address) =>
+        RunRepairAsync("easytier", address.ToString(), "");
+
+    internal static Task<int> RepairAsync(IPAddress? local = null, string remote = "") =>
+        local == null ? RunRepairAsync("private-lan", "", "")
+            : RunRepairAsync("peers", local.ToString(), NormalizePeers(remote, local.AddressFamily));
+
+    private static async Task<int> RunRepairAsync(string mode, string address, string remote)
     {
         using var identity = WindowsIdentity.GetCurrent();
         var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException(HostText.Get("InstallerMissing")))
         {
             UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
         };
-        foreach (string item in new[] { "--repair-firewall", identity.User?.Value ?? "", local == null ? "private-lan" : "peers",
-                                       local?.ToString() ?? "", local == null ? "" : NormalizePeers(remote, local.AddressFamily) })
+        foreach (string item in new[] { "--repair-firewall", identity.User?.Value ?? "", mode, address, remote })
             start.ArgumentList.Add(item);
         try
         {
@@ -87,7 +125,8 @@ internal static class FirewallAccess
         { return SetupInstall.ElevationCancelled; }
     }
 
-    private static void Apply(string helperPath, string scope, int profiles, string local, string remote)
+    private static void Apply(string helperPath, string scope, int profiles, string local, string remote,
+        string? interfaceName = null)
     {
         if (!Path.IsPathFullyQualified(helperPath)) throw new ArgumentException(HostText.Get("AbsoluteInstallPathRequired"));
         string sunshine = SunshinePairingApi.GetServiceApplicationPath();
@@ -97,6 +136,7 @@ internal static class FirewallAccess
                                      (Name: "Sunshine UDP", Program: sunshine, Protocol: 17, Ports: "47998,47999,48000"),
                                      (Name: "Device Tools", Program: helperPath, Protocol: 6, Ports: DeviceToolsServer.DefaultPort.ToString(CultureInfo.InvariantCulture)) })
         {
+            if (interfaceName != null && spec.Name == "Device Tools") continue;
             string name = profiles == Private && spec.Name.StartsWith("Sunshine ", StringComparison.Ordinal)
                 ? $"nnyc Sunshine Private LAN {spec.Name[9..]}" : $"nnyc {scope} {spec.Name}";
             object? previous = FindRule(policy, name);
@@ -110,6 +150,7 @@ internal static class FirewallAccess
             rule.ApplicationName = spec.Program;
             rule.Protocol = spec.Protocol;
             rule.LocalPorts = spec.Ports;
+            if (interfaceName != null) rule.Interfaces = new object[] { interfaceName };
             rule.Direction = 1; // inbound
             rule.Action = 1; // allow
             rule.Enabled = true;

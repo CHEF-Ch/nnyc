@@ -13,6 +13,18 @@ internal static class HostFeatureTests
         await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.NormalizePeers("fd00::42",
             System.Net.Sockets.AddressFamily.InterNetwork)));
 
+        var knownRoute = EasyTierRoute.Create("et_23_abcd", "Wintun Userspace Tunnel",
+            System.Net.IPAddress.Parse("10.144.144.7"), 24);
+        if (knownRoute?.Subnet != "10.144.144.0/24" ||
+            EasyTierRoute.Create("Tailscale", "Wintun Userspace Tunnel", System.Net.IPAddress.Parse("10.144.144.7"), 24) != null ||
+            EasyTierRoute.Create("EasyTier", "Wintun Userspace Tunnel", System.Net.IPAddress.Parse("10.144.144.7"), 8) != null ||
+            EasyTierRoute.Create("EasyTier", "Wintun Userspace Tunnel", System.Net.IPAddress.Parse("8.8.8.8"), 24) != null)
+            throw new Exception("EasyTier firewall scope includes a non-EasyTier or public route.");
+        string autoQr = HostCode.Pairing(System.Net.IPAddress.Parse("172.18.38.145"), "1234", new string('a', 24),
+            new string('b', 64), 2000000000, knownRoute.Address);
+        if (!autoQr.Contains("/v3?", StringComparison.Ordinal) || !autoQr.EndsWith("&backup=10.144.144.7:47989", StringComparison.Ordinal))
+            throw new Exception("The pairing invitation lacks its EasyTier backup address.");
+
         var pinRequest = new Uri("https://localhost:47990/api/pin");
         foreach (var (status, location) in new (int, Uri?)[] {
             (302, new Uri("/welcome", UriKind.Relative)),
