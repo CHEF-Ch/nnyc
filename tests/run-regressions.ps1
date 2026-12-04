@@ -29,11 +29,9 @@ try {
         "$src/NativeTouchContacts.java"
         "$src/SessionPanelLayout.java"
         'tests/desktop/SessionPanelLayoutTest.java'
-        "$src/preferences/Ipv4Subnet.java"
         "$src/nvstream/SessionLaunchAction.java"
         "$src/nvstream/input/MouseButtonPacket.java"
         'tests/touch/NativeTouchContactsTest.java'
-        'tests/network/Ipv4SubnetTest.java'
         'tests/desktop/SessionLaunchActionTest.java'
         "$src/preferences/VideoQualityFallback.java"
         'tests/desktop/VideoQualityFallbackTest.java'
@@ -45,7 +43,7 @@ try {
     $files += (Get-ChildItem -LiteralPath "$src/binding/input/touch", 'tests/emulated-touch/fixtures' -Filter '*.java').FullName
     & $javac -encoding UTF-8 -d $classes @files
     if ($LASTEXITCODE) { throw 'Java test compilation failed' }
-    foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.SessionPanelLayoutTest', 'com.limelight.preferences.Ipv4SubnetTest',
+    foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.SessionPanelLayoutTest',
             'com.limelight.nvstream.SessionLaunchActionTest', 'com.limelight.preferences.VideoQualityFallbackTest',
             'PointerReleaseTest', 'AssistedPairingCodeTest')) {
         & $java -cp $classes $suite

@@ -23,7 +23,11 @@
     <string name="nnyc_scan_host">Scan host QR</string>
     <string name="nnyc_scan_host_hint">Scan the QR shown by nnyc on your computer</string>
     <string name="nnyc_invalid_host_code">This code is not a supported nnyc host code.</string>
-    <string name="nnyc_private_host_unreachable">Could not reach this private address. Check that Sunshine is running, both networks can route to the host, and the host firewall allows this device.</string>
+    <string name="nnyc_add_host_timeout">No response from %1$s. Check that this network can reach the computer and its firewall allows the current Wi-Fi address of this device.</string>
+    <string name="nnyc_add_host_no_connection">Could not connect to %1$s. Check that the computer address is current, Sunshine is running, and the current network and host firewall allow this connection.</string>
+    <string name="nnyc_add_host_dns">Could not resolve %1$s. Check the host name or use the computer IP address.</string>
+    <string name="nnyc_add_host_invalid_response">Could not read Sunshine host details from %1$s. Check the address and streaming port, then retry.</string>
+    <string name="nnyc_add_host_retry">Sunshine responded at %1$s. Tap Add device again to retry.</string>
     <string name="nnyc_quality">Connection settings</string>
     <string name="nnyc_quality_next_connection">Settings for the next connection</string>
     <string name="nnyc_quality_global">Use global settings</string>

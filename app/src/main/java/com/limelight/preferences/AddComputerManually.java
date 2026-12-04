@@ -1,16 +1,14 @@
 package com.limelight.preferences;
 
 import java.io.IOException;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.InterfaceAddress;
-import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
-import java.util.Collections;
 import java.util.concurrent.LinkedBlockingQueue;
+
+import org.xmlpull.v1.XmlPullParserException;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -22,9 +20,7 @@ import com.limelight.computers.ComputerManagerService;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvHTTP;
-import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.utils.Dialog;
-import com.limelight.utils.ServerHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
@@ -77,36 +73,26 @@ public class AddComputerManually extends Activity {
         }
     };
 
-    private boolean isWrongSubnetSiteLocalAddress(String address) {
+    private String describeHostFailure(ComputerDetails.AddressTuple address) {
+        int reason;
         try {
-            InetAddress targetAddress = InetAddress.getByName(address);
-            if (!(targetAddress instanceof Inet4Address) || !targetAddress.isSiteLocalAddress()) {
-                return false;
-            }
-
-            // We have a site-local address. Look for a matching local interface.
-            for (NetworkInterface iface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
-                    if (!(addr.getAddress() instanceof Inet4Address) || !addr.getAddress().isSiteLocalAddress()) {
-                        // Skip non-site-local or non-IPv4 addresses
-                        continue;
-                    }
-
-                    if (Ipv4Subnet.matches((Inet4Address) addr.getAddress(), (Inet4Address) targetAddress,
-                            addr.getNetworkPrefixLength())) {
-                        return false;
-                    }
-                }
-            }
-
-            // Couldn't find a matching interface
-            return true;
-        } catch (Exception e) {
-            // Catch all exceptions because some broken Android devices
-            // will throw an NPE from inside getNetworkInterfaces().
-            e.printStackTrace();
-            return false;
+            // Polling hides transient exceptions. Check serverinfo at the actual address to
+            // show the difference between a path failure and an unusable host response.
+            NvHTTP probe = new NvHTTP(address, 0, managerBinder.getUniqueId(), null,
+                    PlatformBinding.getCryptoProvider(this));
+            ComputerDetails details = probe.getComputerDetails(false);
+            reason = details.uuid == null ? R.string.nnyc_add_host_invalid_response
+                    : R.string.nnyc_add_host_retry;
+        } catch (UnknownHostException e) {
+            reason = R.string.nnyc_add_host_dns;
+        } catch (SocketTimeoutException e) {
+            reason = R.string.nnyc_add_host_timeout;
+        } catch (SocketException e) {
+            reason = R.string.nnyc_add_host_no_connection;
+        } catch (XmlPullParserException | IOException e) {
+            reason = R.string.nnyc_add_host_invalid_response;
         }
+        return getString(reason, address.toString());
     }
 
     private URI parseRawUserInputToUri(String rawUserInput) {
@@ -134,10 +120,7 @@ public class AddComputerManually extends Activity {
     private void doAddPc(AddRequest request) throws InterruptedException {
         String rawUserInput = request.address();
         String hostUuid = null;
-        boolean wrongSiteLocal = false;
-        boolean invalidInput = false;
-        boolean success;
-        int portTestResult;
+        String failure = null;
 
         SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getResources().getString(R.string.title_add_pc),
             getResources().getString(R.string.msg_add_pc), false);
@@ -157,15 +140,13 @@ public class AddComputerManually extends Activity {
                 }
 
                 details.manualAddress = new ComputerDetails.AddressTuple(host, port);
-                success = managerBinder.addComputerBlocking(details);
-                hostUuid = details.uuid;
-                if (!success){
-                    wrongSiteLocal = isWrongSubnetSiteLocalAddress(host);
+                if (managerBinder.addComputerBlocking(details)) {
+                    hostUuid = details.uuid;
+                } else {
+                    failure = describeHostFailure(details.manualAddress);
                 }
             } else {
-                // Invalid user input
-                success = false;
-                invalidInput = true;
+                failure = getString(R.string.addpc_unknown_host);
             }
         } catch (InterruptedException e) {
             // Propagate the InterruptedException to the caller for proper handling
@@ -175,39 +156,14 @@ public class AddComputerManually extends Activity {
             // This can be thrown from OkHttp if the host fails to canonicalize to a valid name.
             // https://github.com/square/okhttp/blob/okhttp_27/okhttp/src/main/java/com/squareup/okhttp/HttpUrl.java#L705
             e.printStackTrace();
-            success = false;
-            invalidInput = true;
-        }
-
-        // Keep the SpinnerDialog open while testing connectivity
-        if (!success && !wrongSiteLocal && !invalidInput) {
-            // Run the test before dismissing the spinner because it can take a few seconds.
-            portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443,
-                    MoonBridge.ML_PORT_FLAG_TCP_47984 | MoonBridge.ML_PORT_FLAG_TCP_47989);
-        } else {
-            // Don't bother with the test if we succeeded or the IP address was bogus
-            portTestResult = MoonBridge.ML_TEST_RESULT_INCONCLUSIVE;
+            failure = getString(R.string.addpc_unknown_host);
         }
 
         dialog.dismiss();
 
-        if (invalidInput) {
-            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getResources().getString(R.string.addpc_unknown_host), false);
-        }
-        else if (wrongSiteLocal) {
-            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), getString(R.string.nnyc_private_host_unreachable), false);
-        }
-        else if (!success) {
-            String dialogText;
-            if (portTestResult != MoonBridge.ML_TEST_RESULT_INCONCLUSIVE && portTestResult != 0)  {
-                dialogText = getResources().getString(R.string.nettest_text_blocked);
-            }
-            else {
-                dialogText = getResources().getString(R.string.addpc_fail);
-            }
-            Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title), dialogText, false);
-        }
-        else {
+        if (failure != null) {
+            Dialog.displayDialog(this, getString(R.string.conn_error_title), failure, false);
+        } else {
             String connectedHostUuid = hostUuid;
             AddComputerManually.this.runOnUiThread(new Runnable() {
                 @Override
