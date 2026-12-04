@@ -19,29 +19,37 @@
             android:orientation="vertical"
             android:focusableInTouchMode="true">
 
-            <Button
-                android:id="@+id/nnyc_add_back"
-                style="@style/NnycHomeButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/nnyc_settings_back" />
-
-            <TextView
-                android:id="@+id/manuallyAddPcText"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/nnyc_add_device"
-                android:textColor="@color/nnyc_home_primary"
-                android:textSize="26sp" />
+                android:layout_marginBottom="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/nnyc_add_back"
+                    style="@style/NnycHomeButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/nnyc_settings_back" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/nnyc_add_device"
+                    android:textColor="@color/nnyc_home_primary"
+                    android:textSize="22sp" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/nnyc_scan_host"
                 style="@style/NnycPrimaryButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:text="@string/nnyc_scan_host" />
 
             <LinearLayout

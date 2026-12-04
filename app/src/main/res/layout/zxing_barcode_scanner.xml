@@ -2,7 +2,7 @@
 <merge xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <com.journeyapps.barcodescanner.BarcodeView
+    <com.limelight.preferences.HostQrPreview
         android:id="@+id/zxing_barcode_surface"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
@@ -12,15 +12,4 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:zxing_viewfinder_laser_visibility="false" />
-
-    <TextView
-        android:id="@+id/zxing_status_view"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_margin="24dp"
-        android:padding="12dp"
-        android:background="#C8233543"
-        android:text="@string/zxing_msg_default_status"
-        android:textColor="#FFFFFF" />
 </merge>

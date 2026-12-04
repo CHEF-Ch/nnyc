@@ -379,10 +379,10 @@ public class AddComputerManually extends Activity {
     private void openScanner() {
         try {
             new IntentIntegrator(this)
+                    .setCaptureActivity(HostQrActivity.class)
                     .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
                     .setBeepEnabled(false)
                     .setOrientationLocked(false)
-                    .setPrompt(getString(R.string.nnyc_scan_host_hint))
                     .initiateScan();
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.nnyc_camera_unavailable, Toast.LENGTH_LONG).show();

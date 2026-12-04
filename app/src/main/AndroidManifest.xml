@@ -136,6 +136,11 @@
             <meta-data android:name="WindowManagerPreference:FreeformWindowOrientation" android:value="landscape" />
         </activity>
         <activity
+            android:name=".preferences.HostQrActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/NnycSettingsTheme" />
+        <activity
             android:name=".preferences.AddComputerManually"
             android:resizeableActivity="true"
             android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
@@ -144,7 +149,6 @@
             android:theme="@style/NnycSettingsTheme"
             android:label="@string/nnyc_add_device">
             <meta-data android:name="WindowManagerPreference:FreeformWindowSize" android:value="system-default" />
-            <meta-data android:name="WindowManagerPreference:FreeformWindowOrientation" android:value="landscape" />
         </activity>
         <activity
             android:name=".devicetools.DeviceToolsActivity"
