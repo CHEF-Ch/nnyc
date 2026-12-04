@@ -47,8 +47,6 @@ public final class DeviceToolsActivity extends Activity {
     private ProgressBar progress;
     private File pendingDownload;
     private boolean busy;
-    private String lastFolder = "";
-    private int lastOffset;
 
     private interface Work<T> { T run() throws Exception; }
     private interface Done<T> { void run(T result); }
@@ -63,9 +61,6 @@ public final class DeviceToolsActivity extends Activity {
             String staged = state.getString("download");
             if (staged != null && staged.matches("nnyc-download-[0-9]+[.]part"))
                 pendingDownload = new File(getCacheDir(), staged);
-            String folder = state.getString("browse-folder");
-            if (folder != null) lastFolder = folder;
-            lastOffset = Math.max(0, state.getInt("browse-offset", 0));
         }
         setContentView(R.layout.activity_device_tools);
         UiHelper.notifyNewRootView(this);
@@ -90,7 +85,8 @@ public final class DeviceToolsActivity extends Activity {
                 R.string.nnyc_transfer_upload_hint, R.string.nnyc_transfer_pick_file,
                 () -> pickFile(Intent.ACTION_OPEN_DOCUMENT, PICK_FILE, null));
         bindAction(download, R.drawable.nnyc_ic_download, R.string.nnyc_tools_download,
-                R.string.nnyc_transfer_download_hint, R.string.nnyc_transfer_browse, this::resumeBrowse);
+                R.string.nnyc_transfer_download_hint, R.string.nnyc_transfer_browse,
+                () -> loadFolder("", 0));
         upload.setBackgroundResource(R.drawable.nnyc_device_hero);
         download.setBackgroundResource(R.drawable.nnyc_device_card);
         Button send = upload.findViewById(R.id.nnyc_transfer_action_button);
@@ -208,19 +204,12 @@ public final class DeviceToolsActivity extends Activity {
         startActivityForResult(chooser, request);
     }
 
-    private void resumeBrowse() {
-        loadFolder(lastFolder, lastOffset);
-    }
-
     private void loadFolder(String folder, int offset) {
         final String target = folder;
         final int page = offset;
         var client = new DeviceToolsClient(this, uuid, address);
-        run(client, R.string.nnyc_transfer_listing, () -> client.list(target, page), listing -> {
-            lastFolder = target;
-            lastOffset = page;
-            showFolder(target, page, listing);
-        }, () -> loadFolder(target, page));
+        run(client, R.string.nnyc_transfer_listing, () -> client.list(target, page),
+                listing -> showFolder(target, page, listing), () -> loadFolder(target, page));
     }
 
     private void showFolder(String folder, int offset, DeviceToolsClient.Listing listing) {
@@ -232,6 +221,10 @@ public final class DeviceToolsActivity extends Activity {
         if (!folder.isEmpty()) {
             labels.add(getString(R.string.nnyc_transfer_parent));
             actions.add(() -> loadFolder(parentFolder(folder), 0));
+            if (folder.indexOf('/') >= 0) {
+                labels.add(getString(R.string.nnyc_tools_root_path));
+                actions.add(() -> loadFolder("", 0));
+            }
         }
         for (DeviceToolsClient.Entry entry : listing.entries) {
             if (entry.directory) {
@@ -345,8 +338,6 @@ public final class DeviceToolsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pendingDownload != null) state.putString("download", pendingDownload.getName());
-        state.putString("browse-folder", lastFolder);
-        state.putInt("browse-offset", lastOffset);
         if (!busy && status != null) state.putCharSequence("transfer-status", status.getText());
     }
 
