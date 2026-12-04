@@ -98,4 +98,7 @@
     <string name="nnyc_pair_by_pin">使用数字 PIN</string>
     <string name="nnyc_pin_in_host">在电脑的 nnyc 中选「允许控制本机 → 输入控制端 PIN」，核对设备后输入此码。</string>
     <string name="nnyc_pair_different_host">此邀请来自另一台电脑。请扫描所选电脑的配对码。</string>
+    <string name="nnyc_paste_invitation">粘贴配对邀请</string>
+    <string name="nnyc_submit_invitation">发起配对</string>
+    <string name="nnyc_invitation_required">请在电脑上点「开始扫码配对」生成新的邀请，再扫码或粘贴到这里。</string>
 </resources>

@@ -55,6 +55,7 @@ public class AddComputerManually extends Activity {
     public static final String EXTRA_HOST_UUID = "nnyc-host-uuid";
 
     private TextView hostText;
+    private boolean invitationOnly;
     private String scannedPairingCode;
     private ComputerManagerService.ComputerManagerBinder managerBinder;
     private final LinkedBlockingQueue<AddRequest> computersToAdd = new LinkedBlockingQueue<>();
@@ -122,8 +123,10 @@ public class AddComputerManually extends Activity {
         String hostUuid = null;
         String failure = null;
 
-        SpinnerDialog dialog = SpinnerDialog.displayDialog(this, getResources().getString(R.string.title_add_pc),
-            getResources().getString(R.string.msg_add_pc), false);
+        boolean hasInvitation = request.pairingCode() != null;
+        SpinnerDialog dialog = SpinnerDialog.displayDialog(this,
+                getString(hasInvitation ? R.string.pair_pairing_title : R.string.title_add_pc),
+                getString(R.string.msg_add_pc), false);
 
         try {
             ComputerDetails details = new ComputerDetails();
@@ -168,7 +171,9 @@ public class AddComputerManually extends Activity {
             AddComputerManually.this.runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                Toast.makeText(AddComputerManually.this, getResources().getString(R.string.addpc_success), Toast.LENGTH_LONG).show();
+                if (!hasInvitation) {
+                    Toast.makeText(AddComputerManually.this, R.string.addpc_success, Toast.LENGTH_LONG).show();
+                }
 
                 if (!isFinishing()) {
                     String expectedHost = getIntent().getStringExtra(com.limelight.PcView.EXPECTED_HOST);
@@ -257,6 +262,15 @@ public class AddComputerManually extends Activity {
         UiHelper.styleDeviceBars(this);
 
         this.hostText = findViewById(R.id.hostTextView);
+        invitationOnly = getIntent().hasExtra(com.limelight.PcView.EXPECTED_HOST);
+        if (invitationOnly) {
+            ((TextView) findViewById(R.id.nnyc_add_title)).setText(R.string.nnyc_pair_by_code);
+            ((TextView) findViewById(R.id.nnyc_add_field_label)).setText(R.string.nnyc_paste_invitation);
+            ((TextView) findViewById(R.id.addPcButton)).setText(R.string.nnyc_submit_invitation);
+            TextView hint = findViewById(R.id.nnyc_add_hint);
+            hint.setText(R.string.nnyc_pair_methods);
+            hint.setVisibility(View.VISIBLE);
+        }
         findViewById(R.id.nnyc_add_back).setOnClickListener(v -> finish());
         sizeFormForWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -297,16 +311,9 @@ public class AddComputerManually extends Activity {
         });
 
         View scanButton = findViewById(R.id.nnyc_scan_host);
-        if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            scanButton.setOnClickListener(view -> {
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                        == PackageManager.PERMISSION_GRANTED) {
-                    openScanner();
-                } else {
-                    ActivityCompat.requestPermissions(this,
-                            new String[] { Manifest.permission.CAMERA }, REQUEST_CAMERA);
-                }
-            });
+        boolean hasCamera = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+        if (hasCamera) {
+            scanButton.setOnClickListener(view -> openScannerWithPermission());
         } else {
             scanButton.setVisibility(View.GONE);
         }
@@ -314,6 +321,11 @@ public class AddComputerManually extends Activity {
         // Bind to the ComputerManager service
         bindService(new Intent(AddComputerManually.this,
                     ComputerManagerService.class), serviceConnection, Service.BIND_AUTO_CREATE);
+        if (invitationOnly && hasCamera && savedInstanceState == null) {
+            scanButton.post(() -> {
+                if (!isFinishing()) openScannerWithPermission();
+            });
+        }
     }
 
     @Override
@@ -330,6 +342,15 @@ public class AddComputerManually extends Activity {
                 ? Math.round(520 * getResources().getDisplayMetrics().density)
                 : ViewGroup.LayoutParams.MATCH_PARENT;
         form.setLayoutParams(params);
+    }
+
+    private void openScannerWithPermission() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            openScanner();
+        } else {
+            ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.CAMERA }, REQUEST_CAMERA);
+        }
     }
 
     private void openScanner() {
@@ -381,6 +402,10 @@ public class AddComputerManually extends Activity {
         }
         String rawCode = result.getContents();
         AssistedPairingCode pairingCode = AssistedPairingCode.parse(rawCode);
+        if (invitationOnly && pairingCode == null) {
+            showInvitationRequired();
+            return;
+        }
         scannedPairingCode = pairingCode == null ? null : rawCode;
         String authority = pairingCode == null ? HostCode.parse(rawCode) : pairingCode.authority;
         if (authority == null) {
@@ -391,12 +416,17 @@ public class AddComputerManually extends Activity {
         if (pairingCode != null) handleDoneEvent();
     }
 
+    private void showInvitationRequired() {
+        Toast.makeText(this, R.string.nnyc_invitation_required, Toast.LENGTH_LONG).show();
+    }
+
     // Returns true if the event should be eaten
     private boolean handleDoneEvent() {
         String hostAddress = hostText.getText().toString().trim();
 
         if (hostAddress.length() == 0) {
-            Toast.makeText(AddComputerManually.this, getResources().getString(R.string.addpc_enter_ip), Toast.LENGTH_LONG).show();
+            if (invitationOnly) showInvitationRequired();
+            else Toast.makeText(this, R.string.addpc_enter_ip, Toast.LENGTH_LONG).show();
             return true;
         }
 
@@ -412,6 +442,10 @@ public class AddComputerManually extends Activity {
             }
         }
         boolean usePairingCode = pairing != null && pairing.authority.equals(hostAddress);
+        if (invitationOnly && !usePairingCode) {
+            showInvitationRequired();
+            return true;
+        }
         if (usePairingCode && !pairing.isFresh(System.currentTimeMillis() / 1000)) {
             scannedPairingCode = null;
             hostText.setText("");
