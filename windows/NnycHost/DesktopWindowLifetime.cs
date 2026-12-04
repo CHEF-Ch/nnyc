@@ -1,4 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32;
 
@@ -6,22 +7,35 @@ namespace NnycHost;
 
 internal static class DesktopWindowLifetime
 {
-    internal static int Run(string mode, Func<Form> create) =>
-        Lifetime(mode, create, Application.Run);
+    private const int ShowWindowNormal = 1;
 
-    internal static void ShowDialog(string mode, IWin32Window? owner, Func<Form> create) =>
+    // How long a duplicate launch waits for the running instance to confirm that its window is back on screen.
+    internal static readonly TimeSpan RestoreTimeout = TimeSpan.FromSeconds(2);
+
+    // The running instance kept its window off screen, so this process has nothing to show and no way to fix it.
+    internal const int RestoreFailedExitCode = 3;
+
+    internal static int Run(string mode, Func<Form> create) =>
+        Lifetime(mode, create, Application.Run) ? 0 : RestoreFailedExitCode;
+
+    // False when another instance owns the window and could not put it back on screen.
+    internal static bool ShowDialog(string mode, IWin32Window? owner, Func<Form> create) =>
         Lifetime(mode, create, window => window.ShowDialog(owner));
 
-    private static int Lifetime(string mode, Func<Form> create, Action<Form> show)
+    // True when this process owns the window, or the running instance confirmed it is back on screen.
+    private static bool Lifetime(string mode, Func<Form> create, Action<Form> show)
     {
         using var identity = WindowsIdentity.GetCurrent();
         string scope = $@"Local\nnyc-{mode}-{identity.User?.Value}";
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, scope + "-activate");
+        using var restored = new EventWaitHandle(false, EventResetMode.AutoReset, scope + "-restored");
         using var mutex = new Mutex(false, scope + "-instance");
         if (!TryOwn(mutex))
         {
             activate.Set();
-            return 0;
+            // The running instance confirms only after its window is really on screen. A missing confirmation
+            // means it holds an invisible window or is an older build, so the caller must report the failure.
+            return restored.WaitOne(RestoreTimeout);
         }
 
         try
@@ -31,14 +45,21 @@ internal static class DesktopWindowLifetime
             window.Shown += (_, _) => registration = ThreadPool.RegisterWaitForSingleObject(
                 activate, (_, _) =>
                 {
-                    try { window.BeginInvoke(() => BringBack(window)); }
+                    try
+                    {
+                        window.BeginInvoke(() =>
+                        {
+                            try { if (RestoreAndActivate(window)) restored.Set(); }
+                            catch (ObjectDisposedException) { }
+                        });
+                    }
                     catch (InvalidOperationException) { }
                 }, null, Timeout.Infinite, executeOnlyOnce: false);
             try { show(window); }
             finally { registration?.Unregister(null); }
         }
         finally { mutex.ReleaseMutex(); }
-        return 0;
+        return true;
     }
 
     private static bool TryOwn(Mutex mutex)
@@ -47,16 +68,44 @@ internal static class DesktopWindowLifetime
         catch (AbandonedMutexException) { return true; }
     }
 
-    internal static void BringBack(Form window)
+    internal static void BringBack(Form window) => RestoreAndActivate(window);
+
+    // Reveals the window and its visible owner chain, activates the innermost one, and reports whether the
+    // target really is on screen. WinForms' Visible flag stays true for a handle that the launching process
+    // created hidden, so only the native visibility of the handle can confirm a usable restore.
+    private static bool RestoreAndActivate(Form window)
     {
-        if (window.IsDisposed) return;
-        if (!window.Visible) window.Show();
-        Form target = window;
-        while (target.OwnedForms.LastOrDefault(child => child.Visible) is { } child)
-            target = child;
-        if (target.WindowState == FormWindowState.Minimized) target.WindowState = FormWindowState.Normal;
+        if (window.IsDisposed) return false;
+        var chain = new List<Form> { window };
+        while (chain[^1].OwnedForms.LastOrDefault(child => child.Visible) is { } child)
+            chain.Add(child);
+        // Reveal the owner chain first: a hidden owner keeps its owned windows off screen too.
+        foreach (Form form in chain) Reveal(form);
+        Form target = chain[^1];
+        if (target.IsDisposed || !target.IsHandleCreated) return false;
         target.Activate();
+        SetForegroundWindow(target.Handle);
+        return IsWindowVisible(target.Handle);
     }
+
+    private static void Reveal(Form form)
+    {
+        if (form.IsDisposed) return;
+        if (!form.Visible) form.Show();
+        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+        // Repair a handle the launching process created hidden; a hidden background launch stays hidden
+        // because this runs only for an explicit BringBack.
+        if (form.IsHandleCreated && !IsWindowVisible(form.Handle)) ShowWindow(form.Handle, ShowWindowNormal);
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
 
     internal static void RememberPlacement(Form window, string name)
     {

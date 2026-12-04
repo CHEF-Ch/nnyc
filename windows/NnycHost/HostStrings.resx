@@ -216,6 +216,9 @@
   <data name="HostWindowTitle" xml:space="preserve">
     <value>nnyc · 允许控制本机</value>
   </data>
+  <data name="HostWindowUnavailable" xml:space="preserve">
+    <value>被控端正在运行，但未确认窗口已显示。请从任务栏或托盘打开 nnyc，再试一次。</value>
+  </data>
   <data name="IncompleteTransfer" xml:space="preserve">
     <value>文件接收不完整。</value>
   </data>

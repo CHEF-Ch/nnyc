@@ -1,4 +1,6 @@
 using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using NnycHost;
 
 internal static class Program
@@ -116,6 +118,7 @@ internal static class Program
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
         };
         int restores = 0;
+        var shownHidden = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
@@ -125,7 +128,11 @@ internal static class Program
                     var window = new Form { Opacity = 0, ShowInTaskbar = false };
                     window.Shown += (_, _) =>
                     {
+                        // A background launch keeps its first frame hidden while WinForms still reports
+                        // Visible = true; the initial presentation must leave that alone.
                         window.WindowState = FormWindowState.Minimized;
+                        HideWindowStyle(window.Handle);
+                        window.BeginInvoke(() => shownHidden.TrySetResult(!IsWindowVisible(window.Handle)));
                         window.Resize += (_, _) =>
                         {
                             if (window.WindowState != FormWindowState.Normal) return;
@@ -137,24 +144,104 @@ internal static class Program
                     return window;
                 });
             }
-            catch (Exception e) { ready.TrySetException(e); foreach (var signal in restored) signal.TrySetException(e); }
+            catch (Exception e)
+            {
+                ready.TrySetException(e);
+                shownHidden.TrySetException(e);
+                foreach (var signal in restored) signal.TrySetException(e);
+            }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
         Form original = ready.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+        IntPtr handle = original.Handle;
         try
         {
-            DesktopWindowLifetime.Run(mode, () => throw new Exception("A duplicate launch opened a second window"));
+            if (!shownHidden.Task.WaitAsync(timeout).GetAwaiter().GetResult())
+                throw new Exception("A hidden background launch was forced on screen");
+            if (DesktopWindowLifetime.Run(mode, () => throw new Exception("A duplicate launch opened a second window")) != 0)
+                throw new Exception("A duplicate launch whose restore was confirmed reported a failure");
             restored[0].Task.WaitAsync(timeout).GetAwaiter().GetResult();
             Minimized(original).WaitAsync(timeout).GetAwaiter().GetResult();
             DesktopWindowLifetime.ShowDialog(mode, null,
                 () => throw new Exception("A duplicate modal host opened a second window"));
             restored[1].Task.WaitAsync(timeout).GetAwaiter().GetResult();
+
+            // A process started with a hidden window keeps a live but invisible handle while WinForms
+            // still reports Visible = true; the restore has to repair the handle, not just activate it.
+            HideWindowStyle(handle);
+            if (!original.Visible) throw new Exception("The hidden window fixture must still report Visible to WinForms");
+            if (IsWindowVisible(handle)) throw new Exception("The hidden window fixture stayed on screen");
+            if (!DesktopWindowLifetime.ShowDialog(mode, null,
+                    () => throw new Exception("A duplicate modal host opened a second window")) || !IsWindowVisible(handle))
+                throw new Exception("A hidden window was not shown again by the duplicate launch");
         }
         finally { original.BeginInvoke(original.Close); }
         if (!thread.Join(timeout)) throw new Exception("The primary window did not exit");
+
+        VerifyUnansweredRestoreIsReported();
     }
+
+    private static void VerifyUnansweredRestoreIsReported()
+    {
+        string mode = $"ui-test-stale-{Guid.NewGuid():N}";
+        string scope = $@"Local\nnyc-{mode}-{WindowsIdentity.GetCurrent().User?.Value}";
+        // Mutex ownership is thread affine, so the stale instance is a separate thread that keeps it.
+        // It never answers the restore request, like a frozen host or an older build.
+        using var claimed = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        Exception? fixtureError = null;
+        var holder = new Thread(() =>
+        {
+            try
+            {
+                using var mutex = new Mutex(false, scope + "-instance");
+                if (!mutex.WaitOne(0)) { fixtureError = new Exception("The stale instance fixture could not claim the window mutex"); return; }
+                try { claimed.Set(); release.Wait(TimeSpan.FromSeconds(10)); }
+                finally { mutex.ReleaseMutex(); }
+            }
+            catch (Exception e) { fixtureError = e; }
+        }) { IsBackground = true };
+        holder.Start();
+        try
+        {
+            if (!claimed.Wait(TimeSpan.FromSeconds(5))) throw new Exception("The stale instance fixture did not start");
+            if (fixtureError != null) throw fixtureError;
+            if (DesktopWindowLifetime.ShowDialog(mode, null,
+                    () => throw new Exception("A stale instance opened a second window")))
+                throw new Exception("An unanswered duplicate launch reported a restore that never happened");
+            // A direct launch has no owner to report to, so it has to fail through its exit code instead.
+            if (DesktopWindowLifetime.Run(mode, () => throw new Exception("A stale instance opened a second window"))
+                != DesktopWindowLifetime.RestoreFailedExitCode)
+                throw new Exception("An unanswered duplicate launch did not report the restore failure exit code");
+        }
+        finally
+        {
+            release.Set();
+            holder.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    // Clearing WS_VISIBLE hides the window without notifying WinForms, exactly like a window created by a
+    // process that started hidden: Form.Visible keeps reporting true while the handle is off screen.
+    private static void HideWindowStyle(IntPtr handle)
+    {
+        int style = GetWindowLong(handle, WindowStyleIndex);
+        SetWindowLong(handle, WindowStyleIndex, style & ~WindowStyleVisible);
+    }
+
+    private const int WindowStyleIndex = -16;
+    private const int WindowStyleVisible = 0x10000000;
+
+    [DllImport("user32.dll", ExactSpelling = true, EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", ExactSpelling = true, EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
 
     private static Task Minimized(Form window)
     {
