@@ -1,5 +1,18 @@
+param([string]$GradleExecutable, [switch]$Offline)
+
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
+if (-not $GradleExecutable) {
+    $GradleExecutable = Join-Path $repo 'AndroidDev/gradle-9.7.1/bin/gradle.bat'
+    if (-not (Test-Path -LiteralPath $GradleExecutable)) {
+        $GradleExecutable = Join-Path $repo 'gradlew.bat'
+    }
+}
+$bundledSdk = Join-Path $repo 'AndroidDev/sdk'
+$originalAndroidHome = $env:ANDROID_HOME
+if (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT -and (Test-Path -LiteralPath $bundledSdk)) {
+    $env:ANDROID_HOME = $bundledSdk
+}
 $javaBin = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin' }
 $javac = if ($javaBin) { Join-Path $javaBin 'javac.exe' } else { 'javac' }
 $java = if ($javaBin) { Join-Path $javaBin 'java.exe' } else { 'java' }
@@ -7,6 +20,10 @@ $classes = Join-Path ([IO.Path]::GetTempPath()) ('nnyc-regression-' + [guid]::Ne
 $null = New-Item -ItemType Directory -Path $classes
 Push-Location -LiteralPath $repo
 try {
+    $gradleArgs = @('--console=plain', ':app:assembleNonRootDebug')
+    if ($Offline) { $gradleArgs += '--offline' }
+    & $GradleExecutable @gradleArgs
+    if ($LASTEXITCODE) { throw 'Android APK build failed' }
     $src = 'app/src/main/java/com/limelight'
     $files = @(
         "$src/NativeTouchContacts.java"
@@ -37,6 +54,7 @@ try {
     dotnet run --project tests/windows-ui/WindowsUiTests.csproj
     if ($LASTEXITCODE) { throw 'Windows UI regression checks failed' }
 } finally {
+    $env:ANDROID_HOME = $originalAndroidHome
     Pop-Location
     $created = Get-Item -LiteralPath $classes
     if ($created.Parent.FullName -eq [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') -and
