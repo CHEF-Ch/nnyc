@@ -1,6 +1,6 @@
 # nnyc
 
-nnyc 是基于 Moonlight Android 的远程桌面和游戏串流项目。Android 手机和平板可以控制 Windows 电脑，Windows 也可以作为控制端连接另一台电脑。被控端使用 Sunshine，Windows 控制端基于 Moonlight Qt。
+nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合、配对流程和少量前端定制。串流客户端使用 [Moonlight](https://moonlight-stream.org/)，Windows 被控端使用 [Sunshine](https://github.com/LizardByte/Sunshine)，跨网连接可接入 [Tailscale](https://tailscale.com/)。Android 手机和平板可以控制 Windows 电脑，Windows 控制端基于 Moonlight Qt。
 
 ## 快速开始
 
