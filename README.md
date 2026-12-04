@@ -1,81 +1,61 @@
 # nnyc
 
-nnyc is an independent Android tablet remote desktop and game streaming project based on Moonlight Android. It uses Sunshine on Windows and includes a desktop controller based on Moonlight Qt. Android is a controller. The Android fork retains the upstream GPL-3.0 license.
+nnyc 是基于 Moonlight Android 的远程桌面和游戏串流项目。Android 手机和平板可以控制 Windows 电脑，Windows 也可以作为控制端连接另一台电脑。被控端使用 Sunshine，Windows 控制端基于 Moonlight Qt。
 
-## Windows integrated setup
+## 快速开始
 
-Run `nnyc-setup-win-x64.exe`. The Windows home offers **控制其他电脑** and **允许控制本机**. The controller includes the [Moonlight Qt 6.2.0 Windows release and corresponding source](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0). Pair or open Desktop by address, or launch its native device and game library. The installer also contains the [signed Sunshine 2026.914.233613 installer and corresponding source](https://github.com/LizardByte/Sunshine/releases/tag/v2026.914.233613) and the .NET Desktop runtime. A controller-only installation can enable the host role later. Installing a new Sunshine service requires administrator consent. Existing service settings and pairings are preserved. Upgrades suggest the previous helper directory. New installations default to the current user's Programs folder.
+1. 在 Windows 运行 `nnyc-setup-win-x64.exe`。如果这台电脑要作为被控端，勾选「安装 Sunshine，允许控制本机」，按 Windows 提示确认管理员授权。
+2. 在 Android 手机或平板安装 `nnyc-*-android.apk`。通过浏览器或文件管理器打开安装包时，Android 可能要求授权该应用安装 APK。
+3. 在 Windows 打开「允许控制本机 → 开始扫码配对」。在 Android 点击「添加设备 → 扫码添加主机」，扫描后在 Windows 确认对应请求。配对后点击「打开桌面」即可进入串流。
 
-On a new installation, the setup generates a local admin login and puts it in the current user's Windows Credential Manager. Existing Sunshine accounts can opt into the same store from the assistant login window. Use **清除已保存登录** to remove only the local stored login. The optional first-install firewall rules allow Sunshine streaming from the local subnet on Windows Private networks. Windows Public profiles and routed campus networks use their existing narrow rules.
+安装包内含已签名的 [Sunshine 2026.914.233613](https://github.com/LizardByte/Sunshine/releases/tag/v2026.914.233613)、[Moonlight Qt 6.2.0](https://github.com/moonlight-stream/moonlight-qt/releases/tag/v6.2.0) 和运行所需的 .NET 组件。已有 Sunshine 的设置、账号和配对会保留。新部署会尝试初始化 Sunshine 管理账号，凭据保存在当前 Windows 用户的凭据管理器。已有账号首次配对时可能需要在电脑登录一次。
 
-To build the integrated setup with an official Windows x64 MSI of the pinned version, run:
+### 防火墙与跨网连接
+
+- **同一专用子网**。安装时的「自动配置防火墙」会为 Sunshine 串流和设备工具补齐规则，已有 Sunshine 也可以使用此选项修复。也可以在主机页打开「防火墙 → 修复专用网络规则」。
+- **公用网络或跨子网**。在主机页先选择控制端访问的本机地址，再打开「防火墙」，保存获准的手机或平板 IP，或学校允许的来源网段。支持 IPv4 和 IPv6，本机地址与名单须使用相同的 IP 版本。写入规则需要管理员授权。
+- **更换网络**。规则按本机地址和已保存的来源名单匹配。控制端更换网络后，如果新地址落在名单之外，需要更新名单。两端还需要有可达的网络路径。已有 Tailscale 等虚拟组网时，可以在主机地址选择器里选用它提供的地址。
+
+管理界面端口不在放行范围内。设备工具使用 TCP `48091`。校园网限制仍以学校的网络管理规定为准。
+
+### 扫码、PIN 与设备管理
+
+- 配对二维码有效期为两分钟，也可复制邀请后在 Android 粘贴。Windows 会显示待确认的配对请求。普通地址码用于添加地址。
+- 手动配对时，在 Windows 点「输入控制端 PIN」，核对设备名称和来源，输入控制端显示的四位 PIN。
+- Windows 可以从主机地址选择器选用有线、Wi‑Fi、IPv6 或 VPN 地址。已有配对的另一台设备可在原控制端断开后恢复串流。
+- 如已有 Sunshine 服务的公开证书无法读取，可由管理员把公开 `cacert.pem` 导出到 `%LOCALAPPDATA%\nnyc\sunshine-public-cert.pem`。nnyc 会核对证书再调用本机管理接口。
+
+## 串流与主机功能
+
+- **手机和平板**。手机窄屏采用单列设备卡。短横屏的画质与隐私屏详情会优先在浮窗左侧展开，空间不足时在原浮窗中进入详情，点「返回」回到控制页。平板保留宽屏布局。
+- **串流控制**。浮窗提供键盘、常用组合键、触控板、绝对指针、性能统计和重连。原生多点触控取决于主机支持。分辨率、帧率、码率和声音设置按主机保存，重连后生效。
+- **隐私屏保**。开启后按主机记忆，后续连接自动启用。实体屏覆盖画面，串流继续显示桌面及鼠标。可按需开启「断开后锁屏」。
+- **文件传输**。在配对主机的「设备工具」里上传或下载文件。Windows 默认共享安装目录下的 `shared` 文件夹，可在主机端更换。使用期间请保持 Windows 的「允许控制本机」运行。
+- **被控端静音**。Android 可以请求关闭主机扬声器。要让电脑静音时控制端仍有声音，Sunshine 需要可用的 [虚拟音频端点](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2configuration.html#virtual_sink)。
+
+主机功能、行为边界和配置位置见 [Windows 主机功能说明](windows/HOST-FEATURES.md)。校园网验证记录见 [Phase 0 报告](PHASE-0.md)。
+
+## 构建与测试
+
+克隆仓库后初始化子模块。Android 使用 JDK 17、Gradle Wrapper 和 `app/build.gradle` 中声明的 Android SDK 与 NDK 版本。Windows 使用 .NET 8 SDK。
 
 ```powershell
-.\windows\Build-Installer.ps1 -SunshineMsi <path-to-msi> -MoonlightPortable <path-to-official-x64-zip> -OutputDirectory <release-directory>
-```
-
-## Windows and Android pairing
-
-The Windows companion checks the local Sunshine listener and displays a QR code or a copyable connection URI. It prefers a usable IPv4 address from a physical network with a gateway when available. IPv6 and VPN addresses remain available in the selector. The framework-dependent standalone build uses the .NET 8 Desktop Runtime. The integrated installer includes its own runtime.
-
-For Android, open **允许控制本机 → 开始扫码配对**. Scan the two-minute invitation on Android or paste it into Add device. Approve the matching request in the Windows window. Android checks the host certificate against the invitation. Existing Sunshine accounts may need one local sign-in, with optional storage in Windows Credential Manager. For ordinary PC or Android PIN pairing, use **输入控制端 PIN** in the host window, select the matching device and enter the four digits shown on the controller. Both flows submit approval through the certificate-pinned local management API. The address-only QR does not carry pairing credentials.
-
-During a device change, disconnect the old controller while keeping the host app open, then resume from the separately paired controller. Exclusive live input handoff between two controllers still requires host-side arbitration.
-
-If the Sunshine service protects its credential directory, export only the Sunshine public `cacert.pem` with administrator access to `%LOCALAPPDATA%/nnyc/sunshine-public-cert.pem` for the Windows user running the helper. The assistant checks this certificate against the service before sending management credentials.
-
-For a paired online host, **Open desktop** starts a matching Desktop session directly. Tap the host itself for other apps. If a different app is running, the desktop shortcut leaves it running. You can explicitly switch from the app list. On Android, the device home fits phone and tablet widths, and settings are grouped into video and audio, input, app and host, and advanced options. During a stream, drag **⋯** or tap it to open the side panel for input, shortcuts, quality, performance stats and reconnect. Finger input offers a touchpad, an absolute mouse pointer and native multitouch when the host advertises support. In native touch mode, use the menu to open the keyboard. Per-host quality presets become active at the next connection.
-
-The preview needs a reachable route to Sunshine and a firewall rule allowing the client address. See the [host feature notes](windows/HOST-FEATURES.md) for the opt-in Android file transfer and privacy-screen preview.
-
-### Build the preview
-
-Build and sign a test APK with the Gradle Wrapper and the Android SDK packages specified in the project. On Windows, build the companion with the .NET 8 SDK.
-
-```powershell
+git submodule update --init --recursive
 .\gradlew.bat :app:assembleNonRootDebug
 dotnet publish windows/NnycHost/NnycHost.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
-```
-
-Run the regression checks on Windows with Java 17 and .NET 8.
-
-```powershell
 .\tests\run-regressions.ps1
 ```
 
-## Upstream Moonlight Android
+Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装器时，将参数替换为固定版本的官方 Sunshine x64 MSI 和 Moonlight Qt x64 ZIP 的路径。
 
+```powershell
+.\windows\Build-Installer.ps1 -SunshineMsi <MSI路径> -MoonlightPortable <ZIP路径> -OutputDirectory <输出目录>
+```
 
-[![AppVeyor Build Status](https://ci.appveyor.com/api/projects/status/232a8tadrrn8jv0k/branch/master?svg=true)](https://ci.appveyor.com/project/cgutman/moonlight-android/branch/master)
-[![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-android/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-android/)
+回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。本地自定义屏保素材可以放在 `AndroidDev/starter-screensavers/`，打包时会随对应的本地安装包一起生成。
 
-[Moonlight for Android](https://moonlight-stream.org) is an open source client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
+## 上游与许可证
 
-Moonlight for Android will allow you to stream your full collection of games from your Windows PC to your Android device,
-whether in your own home or over the internet.
+Android 客户端基于 [Moonlight Android](https://github.com/moonlight-stream/moonlight-android)，遵循 [GPL-3.0](LICENSE.txt)。原版 Android 客户端可从 [Google Play](https://play.google.com/store/apps/details?id=com.limelight)、[Amazon Appstore](https://www.amazon.com/gp/product/B00JK4MFN2)、[F-Droid](https://f-droid.org/packages/com.limelight) 或其 [GitHub Releases](https://github.com/moonlight-stream/moonlight-android/releases) 下载。上游讨论见 [Moonlight Discord](https://moonlight-stream.org/discord)，翻译见 [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-android/)。
 
-Moonlight also has a [PC client](https://github.com/moonlight-stream/moonlight-qt) and [iOS/tvOS client](https://github.com/moonlight-stream/moonlight-ios).
-
-You can follow development on our [Discord server](https://moonlight-stream.org/discord) and help translate Moonlight into your language on [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-android/).
-
-## Downloads
-* [Google Play Store](https://play.google.com/store/apps/details?id=com.limelight)
-* [Amazon App Store](https://www.amazon.com/gp/product/B00JK4MFN2)
-* [F-Droid](https://f-droid.org/packages/com.limelight)
-* [APK](https://github.com/moonlight-stream/moonlight-android/releases)
-
-## Building
-* Install Android Studio and the Android NDK
-* Run ‘git submodule update --init --recursive’ from within moonlight-android/
-* In moonlight-android/, create a file called ‘local.properties’. Add an ‘ndk.dir=’ property to the local.properties file and set it equal to your NDK directory.
-* Build the APK using Android Studio or gradle
-
-## Authors
-
-* [Cameron Gutman](https://github.com/cgutman)  
-* [Diego Waxemberg](https://github.com/dwaxemberg)  
-* [Aaron Neyer](https://github.com/Aaronneyer)  
-* [Andrew Hennessy](https://github.com/yetanothername)
-
-Moonlight is the work of students at [Case Western](http://case.edu) and was
-started as a project at [MHacks](http://mhacks.org).
+感谢上游作者 [Cameron Gutman](https://github.com/cgutman)、[Diego Waxemberg](https://github.com/dwaxemberg)、[Aaron Neyer](https://github.com/Aaronneyer) 和 [Andrew Hennessy](https://github.com/yetanothername)。Moonlight 由凯斯西储大学的学生发起，最初是 MHacks 的项目。
