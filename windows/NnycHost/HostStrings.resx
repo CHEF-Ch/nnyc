@@ -582,8 +582,8 @@
   <data name="ToolsPaused" xml:space="preserve">
     <value>设备工具已暂停。</value>
   </data>
-  <data name="ToolsPausedMessage" xml:space="preserve">
-    <value>已暂停设备工具。</value>
+  <data name="ToolsPausedRestartHint" xml:space="preserve">
+    <value>设备工具已暂停。点「{0}」恢复监听。下次可用「隐藏窗口」保持运行。</value>
   </data>
   <data name="ToolsPausedWithFolder" xml:space="preserve">
     <value>设备工具已暂停。&#13;&#10;共享文件夹：{0}</value>
@@ -591,8 +591,8 @@
   <data name="ToolsRequestFailed" xml:space="preserve">
     <value>操作失败。请检查文件、同名冲突和本机目录权限。</value>
   </data>
-  <data name="ToolsRunningWithFolder" xml:space="preserve">
-    <value>设备工具正在运行。隐藏窗口后仍可使用。&#13;&#10;共享文件夹：{0}</value>
+  <data name="ToolsRunningWithAddress" xml:space="preserve">
+    <value>设备工具正在运行。隐藏窗口后仍可使用。&#13;&#10;监听地址：{0}&#13;&#10;共享文件夹：{1}</value>
   </data>
   <data name="ToolsTitle" xml:space="preserve">
     <value>nnyc · 设备工具</value>
@@ -685,5 +685,11 @@
   </data>
   <data name="PairingScanEasyTierPrompt" xml:space="preserve">
     <value>请用 nnyc 扫码配对。此次邀请包含 EasyTier 备用地址。</value>
+  </data>
+  <data name="CampusPresetLoad" xml:space="preserve">
+    <value>载入中山大学校园网预设</value>
+  </data>
+  <data name="CampusPresetMerged" xml:space="preserve">
+    <value>已合并校园网预设。确认名单后点「{0}」写入。</value>
   </data>
 </root>

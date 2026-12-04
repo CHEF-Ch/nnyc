@@ -7,7 +7,7 @@ internal sealed class PrivacyScreensavers(string folder)
 {
     internal const long MaxImageBytes = 16 * 1024 * 1024;
     internal static readonly Color Background = Color.FromArgb(28, 32, 38);
-    private const string StarterPrefix = "Nnyc.Privacy.Starter.";
+    internal const string StarterPrefix = "Nnyc.Privacy.Starter.";
     private static readonly System.Reflection.Assembly HostAssembly = typeof(PrivacyScreensavers).Assembly;
     private static readonly Dictionary<string, string> StarterImages = HostAssembly.GetManifestResourceNames()
         .Where(name => name.StartsWith(StarterPrefix, StringComparison.Ordinal))

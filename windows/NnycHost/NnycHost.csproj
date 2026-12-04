@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.3.21-preview</Version>
+    <Version>0.3.22-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(SunshineInstaller)' != ''">
@@ -18,6 +18,9 @@
   </ItemGroup>
   <ItemGroup Condition="'$(MoonlightPortable)' != ''">
     <EmbeddedResource Include="$(MoonlightPortable)" LogicalName="Nnyc.Moonlight.x64.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CampusFirewallPreset)' != ''">
+    <EmbeddedResource Include="$(CampusFirewallPreset)" LogicalName="Nnyc.Campus.FirewallPreset.txt" />
   </ItemGroup>
   <ItemGroup Condition="'$(StarterScreensavers)' != ''">
     <EmbeddedResource Include="$(StarterScreensavers)/*.png;$(StarterScreensavers)/*.jpg;$(StarterScreensavers)/*.jpeg">

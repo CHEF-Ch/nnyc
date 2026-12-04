@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 namespace NnycHost;
@@ -13,6 +14,7 @@ internal sealed class FirewallWindow : Form
     private readonly TextBox peers = new() { Dock = DockStyle.Top, Multiline = true, Height = 64, ScrollBars = ScrollBars.Vertical };
     private readonly Button privateLan = new() { Text = HostText.Get("FirewallRepairLan"), AutoSize = true };
     private readonly Button approve = new() { Text = HostText.Get("FirewallApprovePeers"), AutoSize = true };
+    private readonly Button campus = new() { Text = HostText.Get("CampusPresetLoad"), AutoSize = true };
     private bool working;
 
     internal FirewallWindow(IPAddress? local)
@@ -40,6 +42,12 @@ internal sealed class FirewallWindow : Form
             catch (COMException) { status.Text = HostText.Get("FirewallReadFailed"); }
         }
         layout.Controls.Add(peers);
+        string? campusPreset = FirewallAccess.ReadCampusPreset();
+        if (campusPreset != null && local?.AddressFamily == AddressFamily.InterNetwork)
+        {
+            campus.Click += (_, _) => LoadCampusPreset(campusPreset);
+            layout.Controls.Add(campus);
+        }
         layout.Controls.Add(approve);
         if (easyTierRoute is { } route)
         {
@@ -55,10 +63,20 @@ internal sealed class FirewallWindow : Form
         FormClosing += (_, e) => { if (working && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
     }
 
+    private void LoadCampusPreset(string preset)
+    {
+        try
+        {
+            peers.Text = FirewallAccess.MergeCampusPeers(peers.Text, preset);
+            status.Text = HostText.Format("CampusPresetMerged", HostText.Get("FirewallApprovePeers"));
+        }
+        catch (ArgumentException error) { status.Text = error.Message; }
+    }
+
     private async Task RepairAsync(IPAddress? address, bool easyTierScope = false)
     {
         working = true;
-        privateLan.Enabled = approve.Enabled = peers.Enabled = easyTier.Enabled = false;
+        privateLan.Enabled = approve.Enabled = peers.Enabled = easyTier.Enabled = campus.Enabled = false;
         status.Text = HostText.Get("FirewallRepairing");
         try
         {
@@ -77,7 +95,7 @@ internal sealed class FirewallWindow : Form
         finally
         {
             working = false;
-            privateLan.Enabled = easyTier.Enabled = true;
+            privateLan.Enabled = easyTier.Enabled = campus.Enabled = true;
             approve.Enabled = peers.Enabled = local != null;
         }
     }

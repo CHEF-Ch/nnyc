@@ -11,7 +11,24 @@ namespace NnycHost;
 internal static class FirewallAccess
 {
     private const string Group = "nnyc managed access";
+    private const string CampusPreset = "Nnyc.Campus.FirewallPreset.txt";
     private const int Private = 2, AllProfiles = 7;
+
+    internal static string? ReadCampusPreset()
+    {
+        using var stream = typeof(FirewallAccess).Assembly.GetManifestResourceStream(CampusPreset);
+        if (stream == null) return null;
+        using var reader = new StreamReader(stream);
+        try { return NormalizePeers(reader.ReadToEnd(), AddressFamily.InterNetwork); }
+        catch (ArgumentException) { return null; }
+    }
+
+    internal static string MergeCampusPeers(string edited, string preset)
+    {
+        string existing = string.IsNullOrWhiteSpace(edited) ? "" : NormalizePeers(edited, AddressFamily.InterNetwork);
+        var sources = existing.Split(',', StringSplitOptions.RemoveEmptyEntries).Concat(preset.Split(',')).Distinct();
+        return NormalizePeers(string.Join(',', sources), AddressFamily.InterNetwork);
+    }
 
     internal static string NormalizePeers(string input, AddressFamily? family = null)
     {

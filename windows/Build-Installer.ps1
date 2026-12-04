@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)] [string]$SunshineMsi,
     [Parameter(Mandatory=$true)] [string]$MoonlightPortable,
     [Parameter(Mandatory=$true)] [string]$OutputDirectory,
-    [string]$EasyTierSetup
+    [string]$EasyTierSetup,
+    [string]$CampusFirewallPreset
 )
 $ErrorActionPreference = 'Stop'
 $msi = (Get-Item -LiteralPath $SunshineMsi).FullName
@@ -36,15 +37,24 @@ $starterScreensavers = Join-Path (Split-Path $PSScriptRoot -Parent) 'AndroidDev/
 if (Test-Path -LiteralPath $starterScreensavers -PathType Container) {
     $publish += "-p:StarterScreensavers=$starterScreensavers"
 }
+if ($CampusFirewallPreset) {
+    $campusPreset = (Get-Item -LiteralPath $CampusFirewallPreset).FullName
+    $publish += "-p:CampusFirewallPreset=$campusPreset"
+}
 dotnet @publish
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$outputExe = Join-Path $output $packageName
-if (Test-Path -LiteralPath $outputExe) { throw 'The installer output already exists.' }
-Copy-Item -LiteralPath (Join-Path $staging 'nnyc-host.exe') -Destination $outputExe
-$check = Start-Process -FilePath $outputExe -ArgumentList '--verify-bundle' -Wait -PassThru -WindowStyle Hidden
+$stagedExe = Join-Path $staging 'nnyc-host.exe'
+$check = Start-Process -FilePath $stagedExe -ArgumentList '--verify-bundle' -Wait -PassThru -WindowStyle Hidden
 if ($check.ExitCode) { throw 'Bundled Sunshine verification failed.' }
 if ($EasyTierSetup) {
-    $easyTierCheck = Start-Process -FilePath $outputExe -ArgumentList '--verify-easytier-bundle' -Wait -PassThru -WindowStyle Hidden
+    $easyTierCheck = Start-Process -FilePath $stagedExe -ArgumentList '--verify-easytier-bundle' -Wait -PassThru -WindowStyle Hidden
     if ($easyTierCheck.ExitCode) { throw 'Bundled EasyTier verification failed.' }
 }
+if ($CampusFirewallPreset) {
+    $campusCheck = Start-Process -FilePath $stagedExe -ArgumentList '--verify-campus-bundle' -Wait -PassThru -WindowStyle Hidden
+    if ($campusCheck.ExitCode) { throw 'Bundled campus firewall preset or starter screensaver verification failed.' }
+}
+$outputExe = Join-Path $output $packageName
+if (Test-Path -LiteralPath $outputExe) { throw 'The installer output already exists.' }
+Copy-Item -LiteralPath $stagedExe -Destination $outputExe
 Get-FileHash -LiteralPath $outputExe -Algorithm SHA256

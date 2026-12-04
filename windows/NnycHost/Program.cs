@@ -66,6 +66,8 @@ internal static class Program
 
         if (args is ["--verify-easytier-bundle"])
             return EasyTierSetup.BundlePresent && EasyTierSetup.VerifyBundle() ? 0 : 3;
+        if (args is ["--verify-campus-bundle"])
+            return FirewallAccess.ReadCampusPreset() != null && StarterScreensaverCount() == 2 ? 0 : 3;
         if (args is ["--verify-bundle"])
             return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() && EasyTierSetup.VerifyBundle() ? 0 : 3;
         if (args is ["--check-existing-service"]) return SetupInstall.ServicePresent ? 0 : 3;
@@ -83,6 +85,9 @@ internal static class Program
         return isSetup ? DesktopWindowLifetime.Run("setup", () => new SetupWindow())
             : DesktopWindowLifetime.Run("app", () => new RoleWindow());
     }
+
+    private static int StarterScreensaverCount() => typeof(PrivacyScreensavers).Assembly.GetManifestResourceNames()
+        .Count(name => name.StartsWith(PrivacyScreensavers.StarterPrefix, StringComparison.Ordinal));
 }
 
 internal static class HostCode

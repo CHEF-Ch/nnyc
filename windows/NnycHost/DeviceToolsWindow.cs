@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 namespace NnycHost;
@@ -12,6 +13,7 @@ internal sealed class DeviceToolsWindow : Form
     private readonly Button start = new() { Text = HostText.Get("ToolsEnable"), AutoSize = true };
     private readonly Button choose = new() { Text = HostText.Get("ToolsChangeFolder"), AutoSize = true };
     private readonly Button stop = new() { Text = HostText.Get("ToolsPause"), AutoSize = true, Enabled = false };
+    private static string PausedRestartHint => HostText.Format("ToolsPausedRestartHint", HostText.Get("ToolsEnable"));
     private readonly System.Windows.Forms.Timer tick = new() { Interval = 500 };
     private DeviceToolsServer? server;
     private string folder = Path.Combine(AppContext.BaseDirectory, "shared");
@@ -41,14 +43,14 @@ internal sealed class DeviceToolsWindow : Form
         WindowTheme.Apply(this, start);
         start.Click += (_, _) => EnableTools();
         choose.Click += (_, _) => ChooseFolder();
-        stop.Click += (_, _) => StopTools(HostText.Get("ToolsPausedMessage"));
+        stop.Click += (_, _) => StopTools(PausedRestartHint);
         hide.Click += (_, _) => Hide();
         tick.Tick += (_, _) => curtain.CheckLease();
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
             e.Cancel = true;
-            StopTools(HostText.Get("ToolsPausedMessage"));
+            StopTools(PausedRestartHint);
             Hide();
         };
         status.Text = HostText.Get("ToolsPaused");
@@ -86,13 +88,13 @@ internal sealed class DeviceToolsWindow : Form
                     certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), screensavers: screensavers);
             }
             catch { certificate.Dispose(); throw; }
-            status.Text = HostText.Format("ToolsRunningWithFolder", folder);
+            status.Text = HostText.Format("ToolsRunningWithAddress", new IPEndPoint(address, server.Port), folder);
             stop.Enabled = true;
             start.Enabled = false;
             tick.Start();
             RunningChanged?.Invoke(true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SocketException
             or System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
             StopTools(HostText.Format("ToolsEnableFailed", e.Message));

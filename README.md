@@ -64,7 +64,9 @@ Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装�
 
 本地 Windows 整合安装器可附加 `-EasyTierSetup <EasyTier 2.6.4 Windows x64 安装包路径>`。Android 预览构建可附加 `-PnnycEasyTierAssets=<目录>`，目录中提供固定版本的 `easytier.apk` 与上游的 `EasyTier-LICENSE.txt`。两端打包都会校验原版组件的 SHA-256。
 
-回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。本地自定义屏保素材可以放在 `AndroidDev/starter-screensavers/`，打包时会随对应的本地安装包一起生成。
+制作随附中山大学校园网预设的公开 Windows 安装包时，传入 `-CampusFirewallPreset <名单文件路径>`，并在 `AndroidDev/starter-screensavers/` 放入两张初始屏保。名单为逗号或换行分隔的 IPv4 地址或网段。打包脚本会先检查名单和两张屏保是否已编入安装包，通过后才输出文件。预设需要在 Windows 主机页主动载入并经管理员授权保存。
+
+回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。构建 Windows 安装包时会把 `AndroidDev/starter-screensavers/` 中的图片编入初始图库。
 
 ## 上游与许可证
 

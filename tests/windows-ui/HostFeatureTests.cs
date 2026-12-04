@@ -13,6 +13,13 @@ internal static class HostFeatureTests
         await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.NormalizePeers("fd00::42",
             System.Net.Sockets.AddressFamily.InterNetwork)));
 
+        const string campus = "192.0.2.20,192.0.2.30";
+        if (FirewallAccess.MergeCampusPeers("", campus) != campus ||
+            FirewallAccess.MergeCampusPeers("198.51.100.11;192.0.2.20/32", campus) !=
+            "198.51.100.11,192.0.2.20,192.0.2.30")
+            throw new Exception("The campus preset did not preserve and deduplicate existing peers.");
+        await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.MergeCampusPeers("Any", campus)));
+
         var knownRoute = EasyTierRoute.Create("et_23_abcd", "Wintun Userspace Tunnel",
             System.Net.IPAddress.Parse("10.144.144.7"), 24);
         if (knownRoute?.Subnet != "10.144.144.0/24" ||
