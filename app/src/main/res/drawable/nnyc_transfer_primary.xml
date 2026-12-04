@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/nnyc_transfer_ripple">
+    <item><shape><solid android:color="@color/nnyc_transfer_fill" /><corners android:radius="9dp" /></shape></item>
+</ripple>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nnyc_transfer_background">#F8F6F1</color>
+    <color name="nnyc_transfer_surface">#FFFEFB</color>
+    <color name="nnyc_transfer_shell">#F5F3EE</color>
+    <color name="nnyc_transfer_border">#E7E3DB</color>
+    <color name="nnyc_transfer_primary">#24282E</color>
+    <color name="nnyc_transfer_secondary">#656975</color>
+    <color name="nnyc_transfer_action">#6445A1</color>
+    <color name="nnyc_transfer_selected">#F4EEFF</color>
+    <color name="nnyc_transfer_fill">#6544A1</color>
+    <color name="nnyc_transfer_button_ink">#FFFFFF</color>
+    <color name="nnyc_transfer_attention">#A43C36</color>
+    <color name="nnyc_transfer_success">#276A51</color>
+    <color name="nnyc_transfer_folder">#976606</color>
+    <color name="nnyc_transfer_ripple">#236445A1</color>
+</resources>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/nnyc_transfer_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?android:attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="4dp">
+
+    <ImageView
+        android:id="@+id/nnyc_transfer_row_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/nnyc_ic_file"
+        android:tint="@color/nnyc_transfer_secondary" />
+
+    <TextView
+        android:id="@+id/nnyc_transfer_row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/nnyc_transfer_primary"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/nnyc_transfer_row_size"
+        android:layout_width="88dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:gravity="end"
+        android:maxLines="1"
+        android:textColor="@color/nnyc_transfer_secondary"
+        android:textSize="12sp" />
+
+    <Button
+        android:id="@+id/nnyc_transfer_row_download"
+        style="@style/NnycTransferButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:minHeight="44dp"
+        android:minWidth="76dp"
+        android:text="@string/nnyc_transfer_download_action"
+        android:visibility="gone" />
+</LinearLayout>
