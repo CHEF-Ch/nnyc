@@ -51,6 +51,16 @@ internal static class WindowTheme
                 child.BackColor = contrast ? SystemColors.Window : Rgb(dark ? 0x26373D : 0xFFFFFF);
                 child.ForeColor = contrast ? SystemColors.WindowText : parent.ForeColor;
             }
+            else if (child is CheckBox check && dark)
+            {
+                check.FlatStyle = FlatStyle.Flat;
+                check.BackColor = parent.BackColor;
+                check.ForeColor = parent.ForeColor;
+                check.FlatAppearance.BorderColor = Rgb(0x8DD4D8);
+                check.FlatAppearance.CheckedBackColor = Rgb(0x26373D);
+                check.FlatAppearance.MouseOverBackColor = Rgb(0x26373D);
+                check.FlatAppearance.MouseDownBackColor = Rgb(0x344950);
+            }
             else if (child is Panel && child.BackColor == Color.White)
                 child.BackColor = contrast ? SystemColors.Window : Rgb(dark ? 0x26373D : 0xFFFFFF);
 

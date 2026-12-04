@@ -5,21 +5,21 @@ namespace NnycHost;
 
 internal sealed class SetupWindow : Form
 {
-    private readonly TextBox folder = new() { Dock = DockStyle.Fill, AccessibleName = "nnyc 安装目录" };
+    private readonly TextBox folder = new() { Dock = DockStyle.Fill, AccessibleName = HostText.Get("InstallFolder") };
     private readonly StatusLabel status = new();
-    private readonly ProgressBar progress = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 12, Visible = false, AccessibleName = "安装进度" };
-    private readonly CheckBox installHost = new() { AutoSize = true, Text = "安装 Sunshine，允许控制本机" };
-    private readonly CheckBox privateLan = new() { AutoSize = true, Text = "允许同一专用网络上的设备连接" };
-    private readonly Button choose = new() { Text = "浏览…", AutoSize = true };
-    private readonly Button action = new() { Text = "安装", MinimumSize = new Size(110, 42), AutoSize = true };
-    private readonly Button cancel = new() { Text = "关闭", MinimumSize = new Size(84, 42), AutoSize = true };
+    private readonly ProgressBar progress = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 12, Visible = false, AccessibleName = HostText.Get("SetupProgress") };
+    private readonly CheckBox installHost = new() { AutoSize = true, Text = HostText.Get("InstallSunshine") };
+    private readonly CheckBox privateLan = new() { AutoSize = true, Text = HostText.Get("AllowPrivateLan") };
+    private readonly Button choose = new() { Text = HostText.Get("Browse"), AutoSize = true };
+    private readonly Button action = new() { Text = HostText.Get("Install"), MinimumSize = new Size(110, 42), AutoSize = true };
+    private readonly Button cancel = new() { Text = HostText.Get("Close"), MinimumSize = new Size(84, 42), AutoSize = true };
     private string? installed;
     private bool working;
     private bool restartRequired;
 
     internal SetupWindow()
     {
-        Text = "安装 nnyc";
+        Text = HostText.Get("SetupTitle");
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -33,16 +33,16 @@ internal sealed class SetupWindow : Form
         privateLan.Visible = !existing;
         privateLan.Enabled = installHost.Checked;
         installHost.CheckedChanged += (_, _) => privateLan.Enabled = installHost.Checked;
-        status.Text = existing ? "已检测到 Sunshine。安装向导将添加 nnyc 助手，并保留 Sunshine 服务、账号和配对。"
-            : "可先安装 PC 控制端。要让其他设备控制本机，请勾选 Sunshine。";
+        status.Text = existing ? HostText.Get("ExistingSunshine")
+            : HostText.Get("SetupClientHint");
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 8, Padding = new Padding(26), AutoScroll = true };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         for (int row = 0; row < layout.RowCount; row++)
             layout.RowStyles.Add(row == 6 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
-        var heading = new Label { Text = "安装 nnyc", Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true };
-        var location = new Label { Text = "nnyc 安装目录", AutoSize = true, Margin = new Padding(3, 14, 3, 3) };
+        var heading = new Label { Text = HostText.Get("SetupTitle"), Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true };
+        var location = new Label { Text = HostText.Get("InstallFolder"), AutoSize = true, Margin = new Padding(3, 14, 3, 3) };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         buttons.Controls.AddRange([action, cancel]);
         layout.Controls.Add(heading, 0, 0);
@@ -68,7 +68,7 @@ internal sealed class SetupWindow : Form
 
         choose.Click += (_, _) =>
         {
-            using var dialog = new FolderBrowserDialog { SelectedPath = folder.Text, Description = "选择 nnyc 助手目录" };
+            using var dialog = new FolderBrowserDialog { SelectedPath = folder.Text, Description = HostText.Get("ChooseInstallFolder") };
             if (dialog.ShowDialog(this) == DialogResult.OK) folder.Text = dialog.SelectedPath;
         };
         action.Click += async (_, _) => await InstallAsync();
@@ -96,34 +96,34 @@ internal sealed class SetupWindow : Form
         try
         {
             string destination = SetupInstall.ResolveInstallFolder(folder.Text.Trim());
-            status.Text = installHost.Checked ? "正在检查并准备 Sunshine…" : "正在安装控制端…";
+            status.Text = installHost.Checked ? HostText.Get("PreparingSunshine") : HostText.Get("InstallingClient");
             int code = installHost.Checked ? await SetupInstall.EnsureServiceAsync(privateLan.Checked, () => {
-                status.Text = "请在 Windows 权限窗口确认。选择「否」可取消。授权后请等待 Sunshine 安装完成。";
+                status.Text = HostText.Get("SunshineSetupElevation");
                 Update();
             }) : 0;
             if (code is SetupInstall.ElevationCancelled or SetupInstall.MsiCancelled)
             {
-                status.Text = code == SetupInstall.ElevationCancelled ? "已取消管理员授权。可重试，或只安装控制端。"
-                    : "已取消 Sunshine 安装。可重新运行安装。";
+                status.Text = code == SetupInstall.ElevationCancelled ? HostText.Get("SetupElevationCancelled")
+                    : HostText.Get("SetupSunshineCancelled");
                 return;
             }
             if (code is not (0 or 3010))
-                throw new IOException($"Sunshine 安装未完成。Windows 安装程序返回 {code}。");
+                throw new IOException(HostText.Format("MsiExitCode", code));
 
-            status.Text = "正在写入 nnyc 程序和开始菜单快捷方式…";
+            status.Text = HostText.Get("WritingApplication");
             string helper = await SetupInstall.InstallHelperAsync(destination);
             restartRequired = code == 3010;
             bool initialized = false;
             if (!restartRequired && installHost.Checked)
             {
-                status.Text = "正在检查首次 Sunshine 登录…";
+                status.Text = HostText.Get("CheckingFirstSunshineLogin");
                 initialized = await SetupInstall.FinishFirstLoginAsync();
             }
             installed = helper;
-            action.Text = restartRequired ? "关闭" : "打开 nnyc";
-            status.Text = restartRequired ? "已安装。请先重启 Windows，再运行安装向导完成首次登录。"
-                : initialized ? "已安装，管理登录已保存在当前 Windows 用户中。"
-                : installHost.Checked ? "已安装。可从首页选择控制端或被控端。" : "PC 控制端已安装。以后可从首页启用被控端。";
+            action.Text = restartRequired ? HostText.Get("Close") : HostText.Get("OpenNnyc");
+            status.Text = restartRequired ? HostText.Get("SetupRestartRequired")
+                : initialized ? HostText.Get("SetupWithLogin")
+                : installHost.Checked ? HostText.Get("SetupReady") : HostText.Get("SetupClientOnly");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException
             or HttpRequestException or OperationCanceledException or System.Security.Cryptography.CryptographicException

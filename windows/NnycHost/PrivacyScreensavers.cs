@@ -85,9 +85,9 @@ internal sealed class PrivacyScreensavers(string folder)
     {
         ValidateImageName(name);
         if (size is <= 0 or > MaxImageBytes)
-            throw new InvalidDataException("图片大小须在 16 MiB 以内。");
+            throw new InvalidDataException(HostText.Get("ScreensaverFileLimit"));
         if (File.Exists(Path.Combine(folder, name)) || StarterImages.ContainsKey(name))
-            throw new InvalidDataException("屏保图库里已有同名文件。");
+            throw new InvalidDataException(HostText.Get("ScreensaverExists"));
     }
 
     internal async Task ImportAsync(string name, long size, byte[] hash, Stream source, CancellationToken token)
@@ -116,7 +116,7 @@ internal sealed class PrivacyScreensavers(string folder)
     private static void ValidateImageName(string name)
     {
         TransferInbox.ValidateName(name);
-        if (!IsImageName(name)) throw new InvalidDataException("请选择 PNG 或 JPEG 图片。");
+        if (!IsImageName(name)) throw new InvalidDataException(HostText.Get("ScreensaverFormat"));
     }
 
     private Bitmap Load(string name)
@@ -128,7 +128,7 @@ internal sealed class PrivacyScreensavers(string folder)
             using var stream = HostAssembly.GetManifestResourceStream(resource);
             if (stream != null) return Decode(stream);
         }
-        throw new InvalidDataException("这个屏保已不在图库中。");
+        throw new InvalidDataException(HostText.Get("ScreensaverMissing"));
     }
 
     private static Bitmap Decode(string path)
@@ -140,16 +140,16 @@ internal sealed class PrivacyScreensavers(string folder)
     private static Bitmap Decode(Stream stream)
     {
         if (stream.Length is <= 0 or > MaxImageBytes)
-            throw new InvalidDataException("图片大小须在 16 MiB 以内。");
+            throw new InvalidDataException(HostText.Get("ScreensaverFileLimit"));
         try
         {
             using var image = Image.FromStream(stream, useEmbeddedColorManagement: false, validateImageData: true);
             if (!image.RawFormat.Equals(ImageFormat.Png) && !image.RawFormat.Equals(ImageFormat.Jpeg))
-                throw new InvalidDataException("请选择 PNG 或 JPEG 图片。");
+                throw new InvalidDataException(HostText.Get("ScreensaverFormat"));
             if ((long)image.Width * image.Height > 24_000_000)
-                throw new InvalidDataException("屏保图片不能超过 2400 万像素。");
+                throw new InvalidDataException(HostText.Get("ScreensaverPixelLimit"));
             return new Bitmap(image);
         }
-        catch (ArgumentException) { throw new InvalidDataException("无法读取图片，请换一张 PNG 或 JPEG。"); }
+        catch (ArgumentException) { throw new InvalidDataException(HostText.Get("ScreensaverUnreadable")); }
     }
 }

@@ -27,15 +27,15 @@ internal static class DesktopEngine
         try
         {
             using var payload = typeof(DesktopEngine).Assembly.GetManifestResourceStream(Payload)
-                ?? throw new IOException("当前版本未附带 PC 控制组件，请使用完整安装包。");
+                ?? throw new IOException(HostText.Get("ClientEngineMissing"));
             if (Convert.ToHexString(SHA256.HashData(payload)) != Sha256)
-                throw new InvalidDataException("PC 控制组件校验失败。");
+                throw new InvalidDataException(HostText.Get("ClientEngineChecksum"));
             payload.Position = 0;
             using var archive = new ZipArchive(payload, ZipArchiveMode.Read);
             archive.ExtractToDirectory(stage);
             // Qt uses its normal per-user configuration when portable.dat is absent.
             File.Delete(Path.Combine(stage, "portable.dat"));
-            if (!File.Exists(Path.Combine(stage, "Moonlight.exe"))) throw new InvalidDataException("缺少控制端程序。");
+            if (!File.Exists(Path.Combine(stage, "Moonlight.exe"))) throw new InvalidDataException(HostText.Get("ClientBinaryMissing"));
             try { Directory.Move(stage, destination); }
             catch (IOException) when (File.Exists(exe)) { /* Another caller finished extraction first. */ }
             return exe;
@@ -47,6 +47,6 @@ internal static class DesktopEngine
     {
         var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
         foreach (string arg in arguments) start.ArgumentList.Add(arg);
-        return Process.Start(start) ?? throw new IOException("无法启动 PC 控制组件。");
+        return Process.Start(start) ?? throw new IOException(HostText.Get("ClientEngineStartFailed"));
     }
 }

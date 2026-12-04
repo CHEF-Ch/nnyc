@@ -6,6 +6,8 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
 {
     private const uint ExcludeFromCapture = 0x11;
     private readonly List<CurtainWindow> windows = [];
+    private readonly SemaphoreSlim operations = new(1);
+    private int revision;
     private DateTimeOffset expires;
     private bool preview;
     private bool streamLease;
@@ -18,20 +20,27 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
 
     internal bool CanObserveLock { get; set; }
 
-    internal string Dispatch(string operation, string? session)
+    internal async Task<string> DispatchAsync(string operation, string? session, CancellationToken token)
+    {
+        await operations.WaitAsync(token);
+        try { return await ApplyOperationAsync(operation, session, token); }
+        finally { operations.Release(); }
+    }
+
+    private async Task<string> ApplyOperationAsync(string operation, string? session, CancellationToken token)
     {
         CheckLease();
         if (controller != null && controller != session && operation is not ("status" or "privacy-refresh"))
-            throw new InvalidOperationException("隐私屏由另一个连接控制。");
+            throw new InvalidOperationException(HostText.Get("PrivacyControlledElsewhere"));
         switch (operation)
         {
             case "privacy-on":
             case "privacy-on-lock":
                 bool willLock = operation == "privacy-on-lock";
                 if (willLock && (!CanObserveLock || !Guid.TryParse(session, out _)))
-                    throw new InvalidOperationException("Windows 锁屏状态不可用，请关闭断开锁屏后重试。");
-                if (lockPending) throw new InvalidOperationException("Windows 正在锁屏，请稍后重试。");
-                if (windows.Count == 0) StartCover();
+                    throw new InvalidOperationException(HostText.Get("LockUnavailableTurnOffOption"));
+                if (lockPending) throw new InvalidOperationException(HostText.Get("WindowsLockPending"));
+                if (windows.Count == 0) StartCover(await ReadPictureAsync(token));
                 preview = false;
                 streamLease = true;
                 controller = session;
@@ -42,24 +51,24 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
                 if (windows.Count != 0 && streamLease) expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
                 break;
             case "privacy-refresh":
-                if (windows.Count != 0) ReloadPicture();
+                if (windows.Count != 0) ReplacePicture(await ReadPictureAsync(token));
                 break;
             case "privacy-test":
                 if (windows.Count == 0)
                 {
-                    StartCover();
+                    StartCover(await ReadPictureAsync(token));
                     preview = true;
                     expires = DateTimeOffset.UtcNow.AddSeconds(20);
                 }
                 break;
             case "privacy-keep":
-                if (windows.Count == 0) throw new InvalidOperationException("预览已结束，请重新开始。");
+                if (windows.Count == 0) throw new InvalidOperationException(HostText.Get("PrivacyPreviewExpired"));
                 preview = false;
                 streamLease = false;
                 expires = DateTimeOffset.UtcNow.AddMinutes(15);
                 break;
             case "privacy-off":
-                if (lockPending) throw new InvalidOperationException("Windows 正在锁屏，请稍后重试。");
+                if (lockPending) throw new InvalidOperationException(HostText.Get("WindowsLockPending"));
                 Dispose();
                 break;
             case "privacy-end":
@@ -72,21 +81,31 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
             case "privacy-lock-on":
             case "privacy-lock-off":
                 if (!streamLease || controller == null || lockPending)
-                    throw new InvalidOperationException("当前连接没有开启隐私屏。");
-                if (!CanObserveLock) throw new InvalidOperationException("Windows 锁屏状态不可用。");
+                    throw new InvalidOperationException(HostText.Get("PrivacyInactiveForSession"));
+                if (!CanObserveLock) throw new InvalidOperationException(HostText.Get("WindowsLockUnavailable"));
                 lockOnDisconnect = operation == "privacy-lock-on";
                 break;
         }
         return windows.Count == 0 ? "off" : preview ? "trial" : "on";
     }
 
-    private void StartCover()
+    private async Task<Bitmap?> ReadPictureAsync(CancellationToken token)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-            throw new InvalidOperationException("隐私屏保需要 Windows 10 2004 或更新版本。");
+        int currentRevision = revision;
+        Bitmap? next = await Task.Run(screensavers.LoadSelected, token);
+        if (!token.IsCancellationRequested && currentRevision == revision) return next;
+        next?.Dispose();
+        token.ThrowIfCancellationRequested();
+        throw new InvalidOperationException(HostText.Get("PrivacyStateChanged"));
+    }
+
+    private void StartCover(Bitmap? image)
+    {
+        picture = image;
         try
         {
-            picture = screensavers.LoadSelected();
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+                throw new InvalidOperationException(HostText.Get("PrivacyWindowsVersion"));
             foreach (Screen screen in Screen.AllScreens)
             {
                 var curtain = new CurtainWindow(screen.Bounds);
@@ -94,7 +113,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
                 curtain.SetPicture(picture);
                 curtain.ShowCover();
             }
-            if (windows.Count == 0) throw new InvalidOperationException("没有可用的显示输出。");
+            if (windows.Count == 0) throw new InvalidOperationException(HostText.Get("NoDisplayOutput"));
         }
         catch
         {
@@ -103,9 +122,8 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
         }
     }
 
-    private void ReloadPicture()
+    private void ReplacePicture(Bitmap? next)
     {
-        Bitmap? next = screensavers.LoadSelected();
         foreach (CurtainWindow window in windows) window.SetPicture(next);
         picture?.Dispose();
         picture = next;
@@ -144,6 +162,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
 
     public void Dispose()
     {
+        revision++;
         foreach (CurtainWindow window in windows) window.Dispose();
         windows.Clear();
         picture?.Dispose();
@@ -185,7 +204,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
         internal void ShowCover()
         {
             if (!ApplyCaptureExclusion())
-                throw new InvalidOperationException("当前显示环境无法从捕获中排除屏保，已恢复本机画面。");
+                throw new InvalidOperationException(HostText.Get("CaptureExclusionFailed"));
             Show();
         }
 

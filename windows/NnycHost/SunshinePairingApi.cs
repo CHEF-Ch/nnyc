@@ -57,16 +57,16 @@ internal sealed class SunshinePairingApi : IDisposable
         string? command = service?.GetValue("ImagePath") as string;
         int exeEnd = command?.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) ?? -1;
         if (command == null || exeEnd < 0)
-            throw new IOException("找不到 Sunshine Windows 服务。");
+            throw new IOException(HostText.Get("SunshineWindowsServiceMissing"));
 
         string executable = Environment.ExpandEnvironmentVariables(command[..(exeEnd + 4)].Trim().Trim('"'));
         string? folder = Path.GetDirectoryName(executable);
         if (folder == null)
-            throw new IOException("找不到 Sunshine 安装目录。");
+            throw new IOException(HostText.Get("SunshineInstallFolderMissing"));
         if (string.Equals(Path.GetFileName(folder), "tools", StringComparison.OrdinalIgnoreCase))
             folder = Directory.GetParent(folder)?.FullName;
         if (folder == null)
-            throw new IOException("找不到 Sunshine 的配置目录。");
+            throw new IOException(HostText.Get("SunshineConfigFolderMissing"));
         return Path.Combine(folder, "sunshine.exe");
     }
 
@@ -82,7 +82,7 @@ internal sealed class SunshinePairingApi : IDisposable
             // Some service installations restrict the directory containing both the certificate and private key.
             // The public certificate can be provisioned independently for this Windows user.
             if (!allowUserCopy || !File.Exists(UserCertificatePath))
-                throw new IOException("无法读取 Sunshine 公开证书。请先配置公开证书副本，或使用手动配对。", e);
+                throw new IOException(HostText.Get("SunshineCertificateUnreadable"), e);
             return X509Certificate2.CreateFromPem(File.ReadAllText(UserCertificatePath));
         }
     }
@@ -94,10 +94,10 @@ internal sealed class SunshinePairingApi : IDisposable
     {
         using var response = await client.GetAsync(Endpoint, cancellationToken);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new HttpRequestException("Sunshine 用户名或密码错误。", null, HttpStatusCode.Unauthorized);
+            throw new HttpRequestException(HostText.Get("SunshineCredentialsRejected"), null, HttpStatusCode.Unauthorized);
         response.EnsureSuccessStatusCode();
         var pending = await response.Content.ReadFromJsonAsync<PendingResponse>(cancellationToken: cancellationToken);
-        return pending?.Pairings ?? throw new IOException("此 Sunshine 版本未返回待配对列表。");
+        return pending?.Pairings ?? throw new IOException(HostText.Get("PairingListMissing"));
     }
 
     public async Task<bool> DecideAsync(string id, string? pin, CancellationToken cancellationToken, string deviceName = "nnyc Android")

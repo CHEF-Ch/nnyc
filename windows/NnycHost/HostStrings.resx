@@ -1,0 +1,630 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="AbsoluteInstallPathRequired" xml:space="preserve">
+    <value>请输入或选择完整的本机安装路径。</value>
+  </data>
+  <data name="AddressCopied" xml:space="preserve">
+    <value>地址码已复制，可粘贴到控制端。</value>
+  </data>
+  <data name="AdminPortUnavailable" xml:space="preserve">
+    <value>本机串流端口已监听，但管理端口未响应。请检查 Sunshine 后刷新。</value>
+  </data>
+  <data name="Allow" xml:space="preserve">
+    <value>允许</value>
+  </data>
+  <data name="AllowControl" xml:space="preserve">
+    <value>允许控制本机</value>
+  </data>
+  <data name="AllowPrivateLan" xml:space="preserve">
+    <value>允许同一专用网络上的设备连接</value>
+  </data>
+  <data name="Browse" xml:space="preserve">
+    <value>浏览…</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="CannotOpenClient" xml:space="preserve">
+    <value>无法打开控制端</value>
+  </data>
+  <data name="CannotOpenHost" xml:space="preserve">
+    <value>无法打开被控端</value>
+  </data>
+  <data name="CaptureExclusionFailed" xml:space="preserve">
+    <value>当前显示环境无法从捕获中排除屏保，已恢复本机画面。</value>
+  </data>
+  <data name="CheckingFirstSunshineLogin" xml:space="preserve">
+    <value>正在检查首次 Sunshine 登录…</value>
+  </data>
+  <data name="CheckingHostNetwork" xml:space="preserve">
+    <value>正在检查网络地址和本机 Sunshine 端口…</value>
+  </data>
+  <data name="CheckingSunshine" xml:space="preserve">
+    <value>正在检查 Sunshine…</value>
+  </data>
+  <data name="CheckingSunshineLogin" xml:space="preserve">
+    <value>正在检查 Sunshine 本机登录…</value>
+  </data>
+  <data name="CheckingSunshineService" xml:space="preserve">
+    <value>正在检查 Sunshine 服务…</value>
+  </data>
+  <data name="ChooseInstallFolder" xml:space="preserve">
+    <value>选择 nnyc 助手目录</value>
+  </data>
+  <data name="ChoosePadReachableAddress" xml:space="preserve">
+    <value>请先选择 Pad 可访问的主机地址。</value>
+  </data>
+  <data name="ClientAddressHint" xml:space="preserve">
+    <value>被控电脑的 IP 地址或主机名</value>
+  </data>
+  <data name="ClientBinaryMissing" xml:space="preserve">
+    <value>缺少控制端程序。</value>
+  </data>
+  <data name="ClientEngineChecksum" xml:space="preserve">
+    <value>PC 控制组件校验失败。</value>
+  </data>
+  <data name="ClientEngineExitCode" xml:space="preserve">
+    <value>PC 控制组件返回 {0}。请核对主机地址、网络和配对状态。</value>
+  </data>
+  <data name="ClientEngineMissing" xml:space="preserve">
+    <value>当前版本未附带 PC 控制组件，请使用完整安装包。</value>
+  </data>
+  <data name="ClientEngineStartFailed" xml:space="preserve">
+    <value>无法启动 PC 控制组件。</value>
+  </data>
+  <data name="ClientPairingDone" xml:space="preserve">
+    <value>配对流程已结束。可打开桌面验证连接。</value>
+  </data>
+  <data name="ClientTitle" xml:space="preserve">
+    <value>nnyc · 控制其他电脑</value>
+  </data>
+  <data name="ClipboardBusy" xml:space="preserve">
+    <value>剪贴板忙，请重试。</value>
+  </data>
+  <data name="ClipboardUnavailable" xml:space="preserve">
+    <value>剪贴板正被占用，请重试。</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="ConfirmPairing" xml:space="preserve">
+    <value>确认配对</value>
+  </data>
+  <data name="ConnectSunshine" xml:space="preserve">
+    <value>连接 Sunshine</value>
+  </data>
+  <data name="ConnectingLocalSunshine" xml:space="preserve">
+    <value>正在连接本机 Sunshine…</value>
+  </data>
+  <data name="ConnectionCode" xml:space="preserve">
+    <value>nnyc 连接码</value>
+  </data>
+  <data name="Continue" xml:space="preserve">
+    <value>继续</value>
+  </data>
+  <data name="ControlOtherPc" xml:space="preserve">
+    <value>控制其他电脑</value>
+  </data>
+  <data name="ControlledPcAddress" xml:space="preserve">
+    <value>被控电脑地址</value>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>已复制</value>
+  </data>
+  <data name="CopyAddressCode" xml:space="preserve">
+    <value>复制地址码</value>
+  </data>
+  <data name="CopyInvitation" xml:space="preserve">
+    <value>复制邀请</value>
+  </data>
+  <data name="Deny" xml:space="preserve">
+    <value>拒绝</value>
+  </data>
+  <data name="DeviceAndGameList" xml:space="preserve">
+    <value>设备与游戏列表</value>
+  </data>
+  <data name="DuplicatePairing" xml:space="preserve">
+    <value>检测到重复请求，请重新生成配对邀请。</value>
+  </data>
+  <data name="ElevationCancelled" xml:space="preserve">
+    <value>已取消管理员授权。</value>
+  </data>
+  <data name="EnableHost" xml:space="preserve">
+    <value>启用被控端</value>
+  </data>
+  <data name="EnterControllerPin" xml:space="preserve">
+    <value>输入控制端 PIN</value>
+  </data>
+  <data name="EnterPinOnHost" xml:space="preserve">
+    <value>在被控电脑的 nnyc 中选择「输入控制端 PIN」，输入 {0}。</value>
+  </data>
+  <data name="EnterSunshinePassword" xml:space="preserve">
+    <value>请输入 Sunshine 密码。</value>
+  </data>
+  <data name="EnterSunshineUsername" xml:space="preserve">
+    <value>请输入 Sunshine 用户名。</value>
+  </data>
+  <data name="ExistingSunshine" xml:space="preserve">
+    <value>已检测到 Sunshine。安装向导将添加 nnyc 助手，并保留 Sunshine 服务、账号和配对。</value>
+  </data>
+  <data name="ExistingSunshineLoginPreserved" xml:space="preserve">
+    <value>Sunshine 已设置账号，安装向导保留现有登录。</value>
+  </data>
+  <data name="ExitNnyc" xml:space="preserve">
+    <value>退出 nnyc 助手</value>
+  </data>
+  <data name="FileNotDownloadable" xml:space="preserve">
+    <value>该文件不可下载。</value>
+  </data>
+  <data name="FileTooLarge" xml:space="preserve">
+    <value>文件超过大小限制。</value>
+  </data>
+  <data name="FixedInstallDriveRequired" xml:space="preserve">
+    <value>请选择本机固定磁盘上的安装目录。</value>
+  </data>
+  <data name="ForgetLogin" xml:space="preserve">
+    <value>清除已保存登录</value>
+  </data>
+  <data name="ForgetLoginFailed" xml:space="preserve">
+    <value>无法清除登录，请在 Windows 凭据管理器中删除 nnyc 的条目。</value>
+  </data>
+  <data name="FourDigitPin" xml:space="preserve">
+    <value>四位 PIN</value>
+  </data>
+  <data name="HideAddressCode" xml:space="preserve">
+    <value>收起手动地址码</value>
+  </data>
+  <data name="HideWindow" xml:space="preserve">
+    <value>隐藏窗口</value>
+  </data>
+  <data name="HostAddress" xml:space="preserve">
+    <value>主机连接地址</value>
+  </data>
+  <data name="HostHeading" xml:space="preserve">
+    <value>nnyc  主机连接</value>
+  </data>
+  <data name="HostNetworkCheckFailed" xml:space="preserve">
+    <value>无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。</value>
+  </data>
+  <data name="HostPairingHint" xml:space="preserve">
+    <value>首次连接请在这里开始扫码配对。已有配对的设备可直接连接，或显示手动地址码。</value>
+  </data>
+  <data name="HostReachabilityHint" xml:space="preserve">
+    <value>本机 Sunshine 已响应。控制端是否可达还取决于网络和防火墙。</value>
+  </data>
+  <data name="HostWindowTitle" xml:space="preserve">
+    <value>nnyc · 允许控制本机</value>
+  </data>
+  <data name="IncompleteTransfer" xml:space="preserve">
+    <value>文件接收不完整。</value>
+  </data>
+  <data name="Install" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="InstallFolder" xml:space="preserve">
+    <value>nnyc 安装目录</value>
+  </data>
+  <data name="InstallHostPrompt" xml:space="preserve">
+    <value>允许安装并启动 Sunshine 被控服务？</value>
+  </data>
+  <data name="InstallSunshine" xml:space="preserve">
+    <value>安装 Sunshine，允许控制本机</value>
+  </data>
+  <data name="InstallerMissing" xml:space="preserve">
+    <value>无法找到安装程序。</value>
+  </data>
+  <data name="InstallingClient" xml:space="preserve">
+    <value>正在安装控制端…</value>
+  </data>
+  <data name="InvalidHostAddress" xml:space="preserve">
+    <value>请输入有效的主机名、IPv4 或 IPv6 地址。</value>
+  </data>
+  <data name="InvalidPictureHash" xml:space="preserve">
+    <value>图片校验信息无效。</value>
+  </data>
+  <data name="InvalidReceiveFilename" xml:space="preserve">
+    <value>接收文件名无效。</value>
+  </data>
+  <data name="InvalidRequest" xml:space="preserve">
+    <value>请求无效。</value>
+  </data>
+  <data name="InvalidRequestLength" xml:space="preserve">
+    <value>请求长度无效。</value>
+  </data>
+  <data name="InvalidSizeOrHash" xml:space="preserve">
+    <value>文件大小或校验信息无效。</value>
+  </data>
+  <data name="InvitationCountdown" xml:space="preserve">
+    <value>邀请剩余 {0:D2}:{1:D2}</value>
+  </data>
+  <data name="InvitationExpired" xml:space="preserve">
+    <value>配对邀请已过期。</value>
+  </data>
+  <data name="InvitationTimeRemaining" xml:space="preserve">
+    <value>邀请剩余时间</value>
+  </data>
+  <data name="LocalSunshineConnected" xml:space="preserve">
+    <value>本机 Sunshine 已连接。</value>
+  </data>
+  <data name="LockUnavailableTurnOffOption" xml:space="preserve">
+    <value>Windows 锁屏状态不可用，请关闭断开锁屏后重试。</value>
+  </data>
+  <data name="LoginForgotten" xml:space="preserve">
+    <value>已清除。下次扫码时会重新登录。</value>
+  </data>
+  <data name="ManualPairingUnavailable" xml:space="preserve">
+    <value>无法确认请求，请检查 Sunshine 服务和本机登录后重试。</value>
+  </data>
+  <data name="MinimizeToTray" xml:space="preserve">
+    <value>收起到系统托盘</value>
+  </data>
+  <data name="MsiExitCode" xml:space="preserve">
+    <value>Sunshine 安装未完成。Windows 安装程序返回 {0}。</value>
+  </data>
+  <data name="MsiStartFailed" xml:space="preserve">
+    <value>无法启动 Windows Installer。</value>
+  </data>
+  <data name="NoDisplayOutput" xml:space="preserve">
+    <value>没有可用的显示输出。</value>
+  </data>
+  <data name="NoHostAddress" xml:space="preserve">
+    <value>Sunshine 已响应。请连接网络后刷新，以获取扫码地址。</value>
+  </data>
+  <data name="NoSavedLogin" xml:space="preserve">
+    <value>没有已保存的登录。</value>
+  </data>
+  <data name="OpenDesktop" xml:space="preserve">
+    <value>打开桌面</value>
+  </data>
+  <data name="OpenNnyc" xml:space="preserve">
+    <value>打开 nnyc</value>
+  </data>
+  <data name="OpeningDesktop" xml:space="preserve">
+    <value>正在打开远程桌面…</value>
+  </data>
+  <data name="OpeningGameList" xml:space="preserve">
+    <value>正在打开设备与游戏列表…</value>
+  </data>
+  <data name="PairPc" xml:space="preserve">
+    <value>配对电脑</value>
+  </data>
+  <data name="PairingAllowed" xml:space="preserve">
+    <value>配对已获准，请在控制端查看结果。</value>
+  </data>
+  <data name="PairingDecisionFailed" xml:space="preserve">
+    <value>Sunshine 未能处理配对请求。请重新生成配对邀请。</value>
+  </data>
+  <data name="PairingDenied" xml:space="preserve">
+    <value>已拒绝配对。</value>
+  </data>
+  <data name="PairingFailedWithDetails" xml:space="preserve">
+    <value>无法完成配对。{0}</value>
+  </data>
+  <data name="PairingListMissing" xml:space="preserve">
+    <value>此 Sunshine 版本未返回待配对列表。</value>
+  </data>
+  <data name="PairingLoginCancelled" xml:space="preserve">
+    <value>已取消本次配对登录。</value>
+  </data>
+  <data name="PairingRequestChanged" xml:space="preserve">
+    <value>请求已变更，请重新核对设备。</value>
+  </data>
+  <data name="PairingRequestFailed" xml:space="preserve">
+    <value>配对请求未完成。请检查平板连接或使用手动配对。</value>
+  </data>
+  <data name="PairingRequestFrom" xml:space="preserve">
+    <value>收到来自 {0} 的配对请求。确认后点「允许」。</value>
+  </data>
+  <data name="PairingScanPrompt" xml:space="preserve">
+    <value>请在安卓 nnyc 扫码，或粘贴邀请并点「添加设备」。</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="PendingDevices" xml:space="preserve">
+    <value>待配对设备</value>
+  </data>
+  <data name="PendingRequestsUnavailable" xml:space="preserve">
+    <value>无法读取 Sunshine 的待配对请求。可改用手动配对。</value>
+  </data>
+  <data name="PinInputHint" xml:space="preserve">
+    <value>控制端屏幕上的四位数字</value>
+  </data>
+  <data name="PinRejected" xml:space="preserve">
+    <value>确认未成功。请核对控制端 PIN，必要时重新发起配对。</value>
+  </data>
+  <data name="PinWindowTitle" xml:space="preserve">
+    <value>nnyc · 输入控制端 PIN</value>
+  </data>
+  <data name="PreparingClient" xml:space="preserve">
+    <value>正在准备 PC 控制端…</value>
+  </data>
+  <data name="PreparingSunshine" xml:space="preserve">
+    <value>正在检查并准备 Sunshine…</value>
+  </data>
+  <data name="PrivacyControlledElsewhere" xml:space="preserve">
+    <value>隐私屏由另一个连接控制。</value>
+  </data>
+  <data name="PrivacyInactiveForSession" xml:space="preserve">
+    <value>当前连接没有开启隐私屏。</value>
+  </data>
+  <data name="PrivacyPreviewExpired" xml:space="preserve">
+    <value>预览已结束，请重新开始。</value>
+  </data>
+  <data name="PrivacyStateChanged" xml:space="preserve">
+    <value>屏保状态已变化，请重试。</value>
+  </data>
+  <data name="PrivacyWindowsVersion" xml:space="preserve">
+    <value>隐私屏保需要 Windows 10 2004 或更新版本。</value>
+  </data>
+  <data name="ReceiveDirectoryRequired" xml:space="preserve">
+    <value>请选择本机已存在的接收目录。</value>
+  </data>
+  <data name="RefreshAddress" xml:space="preserve">
+    <value>刷新地址</value>
+  </data>
+  <data name="RefreshRequests" xml:space="preserve">
+    <value>刷新请求</value>
+  </data>
+  <data name="Regenerate" xml:space="preserve">
+    <value>重新生成</value>
+  </data>
+  <data name="RememberLogin" xml:space="preserve">
+    <value>在此电脑记住登录</value>
+  </data>
+  <data name="ReservedDeviceName" xml:space="preserve">
+    <value>不能使用 Windows 设备名。</value>
+  </data>
+  <data name="ResponseTooLong" xml:space="preserve">
+    <value>返回信息过长。</value>
+  </data>
+  <data name="RestartBeforeHosting" xml:space="preserve">
+    <value>请重启电脑后再打开被控端。</value>
+  </data>
+  <data name="ReturnedToClient" xml:space="preserve">
+    <value>已返回控制端。</value>
+  </data>
+  <data name="RoleDescription" xml:space="preserve">
+    <value>选择控制其他电脑或允许控制本机。</value>
+  </data>
+  <data name="RoleReady" xml:space="preserve">
+    <value>选择这次要使用的身份。  ·  {0}</value>
+  </data>
+  <data name="SaveCredentialFailed" xml:space="preserve">
+    <value>登录信息无法保存到 Windows 凭据管理器。</value>
+  </data>
+  <data name="SaveLoginFailed" xml:space="preserve">
+    <value>本次登录成功，Windows 未能保存此次凭据。</value>
+  </data>
+  <data name="SavedLoginExpired" xml:space="preserve">
+    <value>已保存的 Sunshine 登录已失效，请重新登录。</value>
+  </data>
+  <data name="ScanPairingTitle" xml:space="preserve">
+    <value>nnyc 扫码配对</value>
+  </data>
+  <data name="ScreensaverExists" xml:space="preserve">
+    <value>屏保图库里已有同名文件。</value>
+  </data>
+  <data name="ScreensaverFileLimit" xml:space="preserve">
+    <value>图片大小须在 16 MiB 以内。</value>
+  </data>
+  <data name="ScreensaverFormat" xml:space="preserve">
+    <value>请选择 PNG 或 JPEG 图片。</value>
+  </data>
+  <data name="ScreensaverMissing" xml:space="preserve">
+    <value>这个屏保已不在图库中。</value>
+  </data>
+  <data name="ScreensaverPixelLimit" xml:space="preserve">
+    <value>屏保图片不能超过 2400 万像素。</value>
+  </data>
+  <data name="ScreensaverUnreadable" xml:space="preserve">
+    <value>无法读取图片，请换一张 PNG 或 JPEG。</value>
+  </data>
+  <data name="SetupClientHint" xml:space="preserve">
+    <value>可先安装 PC 控制端。要让其他设备控制本机，请勾选 Sunshine。</value>
+  </data>
+  <data name="SetupClientOnly" xml:space="preserve">
+    <value>PC 控制端已安装。以后可从首页启用被控端。</value>
+  </data>
+  <data name="SetupElevationCancelled" xml:space="preserve">
+    <value>已取消管理员授权。可重试，或只安装控制端。</value>
+  </data>
+  <data name="SetupProgress" xml:space="preserve">
+    <value>安装进度</value>
+  </data>
+  <data name="SetupReady" xml:space="preserve">
+    <value>已安装。可从首页选择控制端或被控端。</value>
+  </data>
+  <data name="SetupRestartRequired" xml:space="preserve">
+    <value>已安装。请先重启 Windows，再运行安装向导完成首次登录。</value>
+  </data>
+  <data name="SetupSunshineCancelled" xml:space="preserve">
+    <value>已取消 Sunshine 安装。可重新运行安装。</value>
+  </data>
+  <data name="SetupTitle" xml:space="preserve">
+    <value>安装 nnyc</value>
+  </data>
+  <data name="SetupWithLogin" xml:space="preserve">
+    <value>已安装，管理登录已保存在当前 Windows 用户中。</value>
+  </data>
+  <data name="ShareFolderUnavailable" xml:space="preserve">
+    <value>接收目录已不可用。</value>
+  </data>
+  <data name="SharedFileExists" xml:space="preserve">
+    <value>共享目录里已有同名文件。</value>
+  </data>
+  <data name="ShowAddressCode" xml:space="preserve">
+    <value>显示手动地址码</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>显示密码</value>
+  </data>
+  <data name="StandaloneSunshineFound" xml:space="preserve">
+    <value>检测到独立运行的 Sunshine，请先处理现有安装。</value>
+  </data>
+  <data name="StartPairingFirst" xml:space="preserve">
+    <value>请在控制端发起配对，然后点「刷新请求」。</value>
+  </data>
+  <data name="StartQrPairing" xml:space="preserve">
+    <value>开始扫码配对</value>
+  </data>
+  <data name="StreamPortUnavailable" xml:space="preserve">
+    <value>本机串流端口未响应。请检查 Sunshine 是否运行，然后刷新。</value>
+  </data>
+  <data name="SubmittingDecision" xml:space="preserve">
+    <value>正在提交决定…</value>
+  </data>
+  <data name="SunshineAcceptedPairing" xml:space="preserve">
+    <value>Sunshine 已接受配对，请在控制端确认连接。</value>
+  </data>
+  <data name="SunshineAdminLogin" xml:space="preserve">
+    <value>Sunshine 管理登录</value>
+  </data>
+  <data name="SunshineAdminRequired" xml:space="preserve">
+    <value>安装 Sunshine 服务需要 Windows 管理员权限。</value>
+  </data>
+  <data name="SunshineAfterInstallMissing" xml:space="preserve">
+    <value>安装结束后未找到 Sunshine 服务。</value>
+  </data>
+  <data name="SunshineBootstrapFailed" xml:space="preserve">
+    <value>Sunshine 未能完成首次账号初始化。</value>
+  </data>
+  <data name="SunshineCertificateUnreadable" xml:space="preserve">
+    <value>无法读取 Sunshine 公开证书。请先配置公开证书副本，或使用手动配对。</value>
+  </data>
+  <data name="SunshineConfigFolderMissing" xml:space="preserve">
+    <value>找不到 Sunshine 的配置目录。</value>
+  </data>
+  <data name="SunshineCredentialsRejected" xml:space="preserve">
+    <value>Sunshine 用户名或密码错误。</value>
+  </data>
+  <data name="SunshineInstallCancelled" xml:space="preserve">
+    <value>已取消 Sunshine 安装。</value>
+  </data>
+  <data name="SunshineInstallFolderMissing" xml:space="preserve">
+    <value>找不到 Sunshine 安装目录。</value>
+  </data>
+  <data name="SunshineInstallStartFailed" xml:space="preserve">
+    <value>无法启动 Sunshine 安装。</value>
+  </data>
+  <data name="SunshineLoginLocal" xml:space="preserve">
+    <value>登录信息只在这台电脑使用。</value>
+  </data>
+  <data name="SunshineLoginTitle" xml:space="preserve">
+    <value>Sunshine 登录</value>
+  </data>
+  <data name="SunshinePayloadChecksumFailed" xml:space="preserve">
+    <value>Sunshine 安装包校验失败。</value>
+  </data>
+  <data name="SunshinePayloadMissing" xml:space="preserve">
+    <value>安装包中缺少 Sunshine。</value>
+  </data>
+  <data name="SunshineServiceElevation" xml:space="preserve">
+    <value>请在 Windows 权限窗口确认，授权后请等待 Sunshine 准备完成。</value>
+  </data>
+  <data name="SunshineServiceNotInstalled" xml:space="preserve">
+    <value>找不到 Sunshine 服务。请先在本机安装 Sunshine。</value>
+  </data>
+  <data name="SunshineServiceSetupResult" xml:space="preserve">
+    <value>服务安装返回 {0}。</value>
+  </data>
+  <data name="SunshineSetupElevation" xml:space="preserve">
+    <value>请在 Windows 权限窗口确认。选择「否」可取消。授权后请等待 Sunshine 安装完成。</value>
+  </data>
+  <data name="SunshineWindowsServiceMissing" xml:space="preserve">
+    <value>找不到 Sunshine Windows 服务。</value>
+  </data>
+  <data name="ToolsButtonPaused" xml:space="preserve">
+    <value>设备工具 · 已暂停</value>
+  </data>
+  <data name="ToolsButtonRunning" xml:space="preserve">
+    <value>设备工具 · 运行中</value>
+  </data>
+  <data name="ToolsChangeFolder" xml:space="preserve">
+    <value>更换共享文件夹</value>
+  </data>
+  <data name="ToolsDedicatedFolder" xml:space="preserve">
+    <value>请选一个专用文件夹。</value>
+  </data>
+  <data name="ToolsEnable" xml:space="preserve">
+    <value>启用设备工具</value>
+  </data>
+  <data name="ToolsEnableFailed" xml:space="preserve">
+    <value>无法启用设备工具。{0}</value>
+  </data>
+  <data name="ToolsFolderPrompt" xml:space="preserve">
+    <value>选择只用于 nnyc 文件交换的目录</value>
+  </data>
+  <data name="ToolsInvalidShareFolder" xml:space="preserve">
+    <value>请选择本机已存在的普通目录。</value>
+  </data>
+  <data name="ToolsPause" xml:space="preserve">
+    <value>暂停设备工具</value>
+  </data>
+  <data name="ToolsPaused" xml:space="preserve">
+    <value>设备工具已暂停。</value>
+  </data>
+  <data name="ToolsPausedMessage" xml:space="preserve">
+    <value>已暂停设备工具。</value>
+  </data>
+  <data name="ToolsPausedWithFolder" xml:space="preserve">
+    <value>设备工具已暂停。&#13;&#10;共享文件夹：{0}</value>
+  </data>
+  <data name="ToolsRequestFailed" xml:space="preserve">
+    <value>操作失败。请检查文件、同名冲突和本机目录权限。</value>
+  </data>
+  <data name="ToolsRunningWithFolder" xml:space="preserve">
+    <value>设备工具正在运行。隐藏窗口后仍可使用。&#13;&#10;共享文件夹：{0}</value>
+  </data>
+  <data name="ToolsTitle" xml:space="preserve">
+    <value>nnyc · 设备工具</value>
+  </data>
+  <data name="TransferHashMismatch" xml:space="preserve">
+    <value>文件校验失败。</value>
+  </data>
+  <data name="TransferLengthMismatch" xml:space="preserve">
+    <value>接收长度超过声明的文件大小。</value>
+  </data>
+  <data name="TrayHint" xml:space="preserve">
+    <value>可从任务栏通知区域重新打开 nnyc。</value>
+  </data>
+  <data name="UnknownToolOperation" xml:space="preserve">
+    <value>无法识别此设备工具操作。</value>
+  </data>
+  <data name="UpdateHostForScreensavers" xml:space="preserve">
+    <value>请更新电脑端 nnyc 后使用屏保图库。</value>
+  </data>
+  <data name="Username" xml:space="preserve">
+    <value>用户名</value>
+  </data>
+  <data name="VerifyDeviceForPin" xml:space="preserve">
+    <value>核对设备名称和来源地址后输入 PIN。</value>
+  </data>
+  <data name="VirtualDisplayRequired" xml:space="preserve">
+    <value>需要 Sunshine 可识别且已验证的虚拟显示输出。</value>
+  </data>
+  <data name="WindowsLockPending" xml:space="preserve">
+    <value>Windows 正在锁屏，请稍后重试。</value>
+  </data>
+  <data name="WindowsLockUnavailable" xml:space="preserve">
+    <value>Windows 锁屏状态不可用。</value>
+  </data>
+  <data name="WindowsUserUnknown" xml:space="preserve">
+    <value>无法识别 Windows 用户。</value>
+  </data>
+  <data name="WritingApplication" xml:space="preserve">
+    <value>正在写入 nnyc 程序和开始菜单快捷方式…</value>
+  </data>
+</root>

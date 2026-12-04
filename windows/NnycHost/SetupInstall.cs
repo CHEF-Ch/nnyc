@@ -40,11 +40,11 @@ internal static class SetupInstall
         bool present = ServicePresent;
         if (present && !NeedsCertificateExport()) return 0;
         if (!present && Process.GetProcessesByName("sunshine") is { Length: > 0 })
-            throw new InvalidOperationException("检测到独立运行的 Sunshine，请先处理现有安装。");
+            throw new InvalidOperationException(HostText.Get("StandaloneSunshineFound"));
 
         using var user = WindowsIdentity.GetCurrent();
         if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new UnauthorizedAccessException("安装 Sunshine 服务需要 Windows 管理员权限。");
+            throw new UnauthorizedAccessException(HostText.Get("SunshineAdminRequired"));
         if (present)
         {
             await ExportPublicCertificateAsync();
@@ -66,14 +66,14 @@ internal static class SetupInstall
         try
         {
             using (var contents = typeof(SetupInstall).Assembly.GetManifestResourceStream(Payload)
-                ?? throw new FileNotFoundException("安装包中缺少 Sunshine。"))
+                ?? throw new FileNotFoundException(HostText.Get("SunshinePayloadMissing")))
             using (var output = new FileStream(msi, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 contents.CopyTo(output);
 
             using (var input = File.OpenRead(msi))
             {
                 if (!string.Equals(Convert.ToHexString(SHA256.HashData(input)), PayloadSha256, StringComparison.Ordinal))
-                    throw new CryptographicException("Sunshine 安装包校验失败。");
+                    throw new CryptographicException(HostText.Get("SunshinePayloadChecksumFailed"));
             }
 
             var run = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
@@ -82,10 +82,10 @@ internal static class SetupInstall
             };
             foreach (string arg in new[] { "/i", msi, "/qn", "/norestart", "REMOVE=CM_C_firewall" })
                 run.ArgumentList.Add(arg);
-            using var installer = Process.Start(run) ?? throw new IOException("无法启动 Windows Installer。");
+            using var installer = Process.Start(run) ?? throw new IOException(HostText.Get("MsiStartFailed"));
             await installer.WaitForExitAsync();
             if (installer.ExitCode is not (0 or 3010)) return installer.ExitCode;
-            if (!ServicePresent) throw new IOException("安装结束后未找到 Sunshine 服务。");
+            if (!ServicePresent) throw new IOException(HostText.Get("SunshineAfterInstallMissing"));
 
             Directory.CreateDirectory(Path.GetDirectoryName(PendingSetup)!);
             File.WriteAllText(PendingSetup, "pending");
@@ -172,7 +172,7 @@ internal static class SetupInstall
         using var status = await client.GetAsync("api/pin");
         if ((int)status.StatusCode < 300 || (int)status.StatusCode >= 400 ||
             status.Headers.Location?.OriginalString != "/welcome")
-            throw new InvalidOperationException("Sunshine 已设置账号，安装向导保留现有登录。");
+            throw new InvalidOperationException(HostText.Get("ExistingSunshineLoginPreserved"));
 
         var credentials = existing ?? new NetworkCredential("nnyc", Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
         // Save before the request so the same account can recover from a lost response.
@@ -185,7 +185,7 @@ internal static class SetupInstall
         response.EnsureSuccessStatusCode();
         using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         if (!result.RootElement.TryGetProperty("status", out var saved) || saved.ValueKind != JsonValueKind.True)
-            throw new IOException("Sunshine 未能完成首次账号初始化。");
+            throw new IOException(HostText.Get("SunshineBootstrapFailed"));
 
         using var verified = new SunshinePairingApi(credentials, fingerprint);
         await verified.ReadPendingAsync(CancellationToken.None);
@@ -203,17 +203,17 @@ internal static class SetupInstall
     {
         if (ServicePresent && !NeedsCertificateExport()) return 0;
         using var user = WindowsIdentity.GetCurrent();
-        var run = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException("无法找到安装程序。"))
+        var run = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException(HostText.Get("InstallerMissing")))
         {
             UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
         };
         run.ArgumentList.Add("--setup-service");
-        run.ArgumentList.Add(user.User?.Value ?? throw new IOException("无法识别 Windows 用户。"));
+        run.ArgumentList.Add(user.User?.Value ?? throw new IOException(HostText.Get("WindowsUserUnknown")));
         run.ArgumentList.Add(allowPrivateLan ? "private-lan" : "no-firewall");
         requestElevation?.Invoke();
         try
         {
-            using var installer = Process.Start(run) ?? throw new IOException("无法启动 Sunshine 安装。");
+            using var installer = Process.Start(run) ?? throw new IOException(HostText.Get("SunshineInstallStartFailed"));
             await installer.WaitForExitAsync();
             return installer.ExitCode;
         }
@@ -244,10 +244,10 @@ internal static class SetupInstall
 
     internal static string ResolveInstallFolder(string folder)
     {
-        if (!Path.IsPathFullyQualified(folder)) throw new IOException("请输入或选择完整的本机安装路径。");
+        if (!Path.IsPathFullyQualified(folder)) throw new IOException(HostText.Get("AbsoluteInstallPathRequired"));
         string root = Path.GetFullPath(folder);
         if (new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
-            throw new IOException("请选择本机固定磁盘上的安装目录。");
+            throw new IOException(HostText.Get("FixedInstallDriveRequired"));
         return root;
     }
 
@@ -255,7 +255,7 @@ internal static class SetupInstall
     {
         string root = ResolveInstallFolder(folder);
         Directory.CreateDirectory(root);
-        string source = Environment.ProcessPath ?? throw new IOException("无法找到安装程序。");
+        string source = Environment.ProcessPath ?? throw new IOException(HostText.Get("InstallerMissing"));
         string destination = Path.Combine(root, "nnyc-host.exe");
         if (!string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
         {

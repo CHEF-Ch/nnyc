@@ -51,7 +51,7 @@ internal static class DeviceToolsIdentity
                 if (install != null) return Path.Combine(install, "config", "sunshine_state.json");
             }
         }
-        throw new InvalidOperationException("找不到 Sunshine 服务。请先在本机安装 Sunshine。");
+        throw new InvalidOperationException(HostText.Get("SunshineServiceNotInstalled"));
     }
 
     internal static bool IsPairedClient(string path, X509Certificate peer)

@@ -2,16 +2,16 @@ namespace NnycHost;
 
 internal sealed class LoginWindow : Form
 {
-    private readonly TextBox user = new() { AccessibleName = "用户名", Anchor = AnchorStyles.Left | AnchorStyles.Right };
+    private readonly TextBox user = new() { AccessibleName = HostText.Get("Username"), Anchor = AnchorStyles.Left | AnchorStyles.Right };
     private readonly TextBox password = new()
     {
-        AccessibleName = "密码",
+        AccessibleName = HostText.Get("Password"),
         Anchor = AnchorStyles.Left | AnchorStyles.Right,
         UseSystemPasswordChar = true
     };
-    private readonly Button proceed = new() { Text = "继续", AutoSize = true, MinimumSize = new Size(96, 38) };
+    private readonly Button proceed = new() { Text = HostText.Get("Continue"), AutoSize = true, MinimumSize = new Size(96, 38) };
 
-    private readonly CheckBox remember = new() { Text = "在此电脑记住登录", AutoSize = true };
+    private readonly CheckBox remember = new() { Text = HostText.Get("RememberLogin"), AutoSize = true };
     private readonly StatusLabel validation = new();
 
     public string Username => user.Text.Trim();
@@ -19,7 +19,7 @@ internal sealed class LoginWindow : Form
 
     public LoginWindow()
     {
-        Text = "Sunshine 管理登录";
+        Text = HostText.Get("SunshineAdminLogin");
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -43,11 +43,11 @@ internal sealed class LoginWindow : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var title = new Label { Text = "连接 Sunshine", Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true };
-        var hint = new Label { Text = "登录信息只在这台电脑使用。", AutoSize = true, Margin = new Padding(3, 6, 3, 14) };
-        var usernameLabel = new Label { Text = "用户名", Anchor = AnchorStyles.Left, AutoSize = true };
-        var passwordLabel = new Label { Text = "密码", Anchor = AnchorStyles.Left, AutoSize = true };
-        var showPassword = new CheckBox { Text = "显示密码", AutoSize = true };
+        var title = new Label { Text = HostText.Get("ConnectSunshine"), Font = new Font(Font.FontFamily, 19, FontStyle.Bold), AutoSize = true };
+        var hint = new Label { Text = HostText.Get("SunshineLoginLocal"), AutoSize = true, Margin = new Padding(3, 6, 3, 14) };
+        var usernameLabel = new Label { Text = HostText.Get("Username"), Anchor = AnchorStyles.Left, AutoSize = true };
+        var passwordLabel = new Label { Text = HostText.Get("Password"), Anchor = AnchorStyles.Left, AutoSize = true };
+        var showPassword = new CheckBox { Text = HostText.Get("ShowPassword"), AutoSize = true };
         showPassword.CheckedChanged += (_, _) => password.UseSystemPasswordChar = !showPassword.Checked;
         user.TextChanged += (_, _) => validation.Text = "";
         password.TextChanged += (_, _) => validation.Text = "";
@@ -56,17 +56,17 @@ internal sealed class LoginWindow : Form
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
             Padding = new Padding(0, 10, 0, 0)
         };
-        var cancel = new Button { Text = "取消", DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(84, 38) };
+        var cancel = new Button { Text = HostText.Get("Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(84, 38) };
         proceed.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(user.Text))
             {
-                validation.Text = "请输入 Sunshine 用户名。";
+                validation.Text = HostText.Get("EnterSunshineUsername");
                 user.Focus();
             }
             else if (string.IsNullOrEmpty(password.Text))
             {
-                validation.Text = "请输入 Sunshine 密码。";
+                validation.Text = HostText.Get("EnterSunshinePassword");
                 password.Focus();
             }
             else

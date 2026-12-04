@@ -9,18 +9,19 @@ internal sealed class DeviceToolsWindow : Form
     private readonly PrivacyCurtain curtain;
     private readonly PrivacyScreensavers screensavers = new(Path.Combine(AppContext.BaseDirectory, "screensavers"));
     private readonly StatusLabel status = new();
-    private readonly Button start = new() { Text = "启用设备工具", AutoSize = true };
-    private readonly Button choose = new() { Text = "更换共享文件夹", AutoSize = true };
-    private readonly Button stop = new() { Text = "暂停设备工具", AutoSize = true, Enabled = false };
+    private readonly Button start = new() { Text = HostText.Get("ToolsEnable"), AutoSize = true };
+    private readonly Button choose = new() { Text = HostText.Get("ToolsChangeFolder"), AutoSize = true };
+    private readonly Button stop = new() { Text = HostText.Get("ToolsPause"), AutoSize = true, Enabled = false };
     private readonly System.Windows.Forms.Timer tick = new() { Interval = 500 };
     private DeviceToolsServer? server;
     private string folder = Path.Combine(AppContext.BaseDirectory, "shared");
+    internal event Action<bool>? RunningChanged;
 
     internal DeviceToolsWindow(IPAddress address)
     {
         this.address = address;
         curtain = new PrivacyCurtain(screensavers);
-        Text = "nnyc · 设备工具";
+        Text = HostText.Get("ToolsTitle");
         Font = new Font("Segoe UI", 11);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -32,40 +33,45 @@ internal sealed class DeviceToolsWindow : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        actions.Controls.AddRange([start, choose, stop]);
+        var hide = new Button { Text = HostText.Get("HideWindow"), AutoSize = true };
+        actions.Controls.AddRange([start, choose, stop, hide]);
         layout.Controls.Add(status, 0, 0);
         layout.Controls.Add(actions, 0, 2);
         Controls.Add(layout);
         WindowTheme.Apply(this, start);
         start.Click += (_, _) => EnableTools();
         choose.Click += (_, _) => ChooseFolder();
-        stop.Click += (_, _) => StopTools("已暂停设备工具。");
+        stop.Click += (_, _) => StopTools(HostText.Get("ToolsPausedMessage"));
+        hide.Click += (_, _) => Hide();
         tick.Tick += (_, _) => curtain.CheckLease();
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
             e.Cancel = true;
+            StopTools(HostText.Get("ToolsPausedMessage"));
             Hide();
         };
-        EnableTools();
+        status.Text = HostText.Get("ToolsPaused");
     }
 
     private void ChooseFolder()
     {
-        using var dialog = new FolderBrowserDialog { Description = "选择只用于 nnyc 文件交换的目录", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = HostText.Get("ToolsFolderPrompt"), UseDescriptionForTitle = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         string path = dialog.SelectedPath;
         if (Path.TrimEndingDirectorySeparator(path) == Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!))
         {
-            status.Text = "请选一个专用文件夹。";
+            status.Text = HostText.Get("ToolsDedicatedFolder");
             return;
         }
-        StopTools("");
+        bool wasRunning = server != null;
+        if (wasRunning) StopTools("");
         folder = path;
-        EnableTools();
+        if (wasRunning) EnableTools();
+        else status.Text = HostText.Format("ToolsPausedWithFolder", folder);
     }
 
-    private void EnableTools()
+    internal void EnableTools()
     {
         if (server != null) return;
         try
@@ -80,25 +86,27 @@ internal sealed class DeviceToolsWindow : Form
                     certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), screensavers: screensavers);
             }
             catch { certificate.Dispose(); throw; }
-            status.Text = $"已配对的设备可直接使用隐私屏和文件传输。\r\n共享文件夹：{folder}";
+            status.Text = HostText.Format("ToolsRunningWithFolder", folder);
             stop.Enabled = true;
             start.Enabled = false;
             tick.Start();
+            RunningChanged?.Invoke(true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException
             or System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
-            StopTools($"无法启用设备工具。{e.Message}");
+            StopTools(HostText.Format("ToolsEnableFailed", e.Message));
         }
     }
 
     private Task<string> DispatchPrivacyAsync(string operation, string? session, CancellationToken token)
     {
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        BeginInvoke(() =>
+        BeginInvoke(async () =>
         {
             if (token.IsCancellationRequested || server == null) { completion.TrySetCanceled(); return; }
-            try { completion.TrySetResult(curtain.Dispatch(operation, session)); }
+            try { completion.TrySetResult(await curtain.DispatchAsync(operation, session, token)); }
+            catch (OperationCanceledException) { completion.TrySetCanceled(token); }
             catch (Exception e) { completion.TrySetException(e); }
         });
         return completion.Task.WaitAsync(token);
@@ -114,6 +122,7 @@ internal sealed class DeviceToolsWindow : Form
         stop.Enabled = false;
         start.Enabled = true;
         status.Text = message;
+        RunningChanged?.Invoke(false);
     }
 
     protected override void WndProc(ref Message message)

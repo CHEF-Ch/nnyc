@@ -42,7 +42,7 @@ internal sealed class SunshineLoginStore(string target = "nnyc/Sunshine/localhos
         var password = login.Password;
         if (string.IsNullOrWhiteSpace(login.UserName) || password.Length is 0 or > MaxPasswordChars ||
             password.Contains('\0'))
-            throw new ArgumentException("登录信息无法保存到 Windows 凭据管理器。");
+            throw new ArgumentException(HostText.Get("SaveCredentialFailed"));
 
         var blob = Marshal.StringToCoTaskMemUni(password);
         try

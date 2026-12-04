@@ -74,12 +74,12 @@ internal sealed class HostWindow : Form
     private readonly ComboBox addresses = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly PictureBox picture = new QrPicture() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
     private readonly TextBox code = new() { Dock = DockStyle.Fill, ReadOnly = true };
-    private readonly StatusLabel hostStatus = new() { Text = "正在检查 Sunshine…" };
-    private readonly Button copy = new() { Text = "复制地址码", AutoSize = true, Enabled = false };
-    private readonly Button pairing = new() { Text = "开始扫码配对", AutoSize = true, Enabled = false, MinimumSize = new Size(144, 44) };
-    private readonly Button manualPairing = new() { Text = "输入控制端 PIN", AutoSize = true, Enabled = false };
-    private readonly Button refresh = new() { Text = "刷新地址", AutoSize = true, MinimumSize = new Size(82, 44) };
-    private readonly Button forget = new() { Text = "清除已保存登录", AutoSize = true };
+    private readonly StatusLabel hostStatus = new() { Text = HostText.Get("CheckingSunshine") };
+    private readonly Button copy = new() { Text = HostText.Get("CopyAddressCode"), AutoSize = true, Enabled = false };
+    private readonly Button pairing = new() { Text = HostText.Get("StartQrPairing"), AutoSize = true, Enabled = false, MinimumSize = new Size(144, 44) };
+    private readonly Button manualPairing = new() { Text = HostText.Get("EnterControllerPin"), AutoSize = true, Enabled = false };
+    private readonly Button refresh = new() { Text = HostText.Get("RefreshAddress"), AutoSize = true, MinimumSize = new Size(82, 44) };
+    private readonly Button forget = new() { Text = HostText.Get("ForgetLogin"), AutoSize = true };
     private bool showingAddressCode;
 
     private readonly CancellationTokenSource closed = new();
@@ -93,7 +93,7 @@ internal sealed class HostWindow : Form
 
     internal HostWindow()
     {
-        Text = "nnyc · 允许控制本机";
+        Text = HostText.Get("HostWindowTitle");
         windowIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Icon = windowIcon;
         Font = new Font("Segoe UI", 11);
@@ -112,16 +112,16 @@ internal sealed class HostWindow : Form
 
         var heading = new Label
         {
-            Text = "nnyc  主机连接", Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true
+            Text = HostText.Get("HostHeading"), Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true
         };
         var controls = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        var toggleCode = new Button { Text = "显示手动地址码", AutoSize = true, MinimumSize = new Size(126, 44) };
+        var toggleCode = new Button { Text = HostText.Get("ShowAddressCode"), AutoSize = true, MinimumSize = new Size(126, 44) };
         controls.Controls.AddRange([pairing, toggleCode, refresh]);
 
         var codePane = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
         var codeHint = new Label
         {
-            Text = "首次连接请在这里开始扫码配对。已有配对的设备可直接连接，或显示手动地址码。",
+            Text = HostText.Get("HostPairingHint"),
             Dock = DockStyle.Fill, Padding = new Padding(18), TextAlign = ContentAlignment.MiddleCenter
         };
         picture.Visible = false;
@@ -129,7 +129,7 @@ internal sealed class HostWindow : Form
         codePane.Controls.Add(picture);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        var tools = new Button { Text = "Pad 设备工具", AutoSize = true };
+        var tools = new Button { Text = HostText.Get("ToolsButtonPaused"), AutoSize = true };
         actions.Controls.AddRange([copy, manualPairing, forget, tools]);
         DeviceToolsWindow? toolWindow = null;
         DeviceToolsWindow? GetDeviceTools()
@@ -137,6 +137,7 @@ internal sealed class HostWindow : Form
             if (toolWindow is { IsDisposed: false }) return toolWindow;
             if (addresses.SelectedItem is not AddressOption selected) return null;
             toolWindow = new DeviceToolsWindow(selected.Address);
+            toolWindow.RunningChanged += running => tools.Text = running ? HostText.Get("ToolsButtonRunning") : HostText.Get("ToolsButtonPaused");
             AddOwnedForm(toolWindow);
             return toolWindow;
         }
@@ -145,7 +146,7 @@ internal sealed class HostWindow : Form
             var window = GetDeviceTools();
             if (window == null)
             {
-                hostStatus.Text = "请先选择 Pad 可访问的主机地址。";
+                hostStatus.Text = HostText.Get("ChoosePadReachableAddress");
                 return;
             }
             DesktopWindowLifetime.BringBack(window);
@@ -164,20 +165,20 @@ internal sealed class HostWindow : Form
         toggleCode.Click += (_, _) =>
         {
             showingAddressCode = !showingAddressCode;
-            toggleCode.Text = showingAddressCode ? "收起手动地址码" : "显示手动地址码";
+            toggleCode.Text = showingAddressCode ? HostText.Get("HideAddressCode") : HostText.Get("ShowAddressCode");
             codeHint.Visible = !showingAddressCode;
             picture.Visible = code.Visible = copy.Visible = showingAddressCode;
             UpdateCode();
         };
 
-        addresses.AccessibleName = "主机连接地址";
-        code.AccessibleName = "nnyc 连接码";
+        addresses.AccessibleName = HostText.Get("HostAddress");
+        code.AccessibleName = HostText.Get("ConnectionCode");
         addresses.SelectedIndexChanged += (_, _) => UpdateCode();
         addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => {
-            try { Clipboard.SetText(code.Text); hostStatus.Text = "地址码已复制，可粘贴到控制端。"; }
-            catch (System.Runtime.InteropServices.ExternalException) { hostStatus.Text = "剪贴板正被占用，请重试。"; }
+            try { Clipboard.SetText(code.Text); hostStatus.Text = HostText.Get("AddressCopied"); }
+            catch (System.Runtime.InteropServices.ExternalException) { hostStatus.Text = HostText.Get("ClipboardUnavailable"); }
         };
         async Task PairAsync(bool useInvitation)
         {
@@ -198,12 +199,12 @@ internal sealed class HostWindow : Form
             {
                 pairingApi?.Dispose();
                 pairingApi = null;
-                string message = savedLogin.Forget() ? "已清除。下次扫码时会重新登录。" : "没有已保存的登录。";
-                MessageBox.Show(this, message, "Sunshine 登录");
+                string message = savedLogin.Forget() ? HostText.Get("LoginForgotten") : HostText.Get("NoSavedLogin");
+                MessageBox.Show(this, message, HostText.Get("SunshineLoginTitle"));
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                MessageBox.Show(this, "无法清除登录，请在 Windows 凭据管理器中删除 nnyc 的条目。", "Sunshine 登录");
+                MessageBox.Show(this, HostText.Get("ForgetLoginFailed"), HostText.Get("SunshineLoginTitle"));
             }
         };
         pairing.Click += async (_, _) => await PairAsync(true);
@@ -213,7 +214,7 @@ internal sealed class HostWindow : Form
         Shown += async (_, _) =>
         {
             await RefreshAddressesAsync();
-            if (!IsDisposed) _ = GetDeviceTools();
+            if (!IsDisposed) GetDeviceTools()?.EnableTools();
         };
     }
 
@@ -221,7 +222,7 @@ internal sealed class HostWindow : Form
     {
         try
         {
-            hostStatus.Text = "正在连接本机 Sunshine…";
+            hostStatus.Text = HostText.Get("ConnectingLocalSunshine");
             string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint, closed.Token);
             if (closed.IsCancellationRequested) return;
             if (pairingApi?.Fingerprint != fingerprint)
@@ -242,7 +243,7 @@ internal sealed class HostWindow : Form
                     catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
                     {
                         if (!IsDisposed)
-                            MessageBox.Show(this, "已保存的 Sunshine 登录已失效，请重新登录。", "Sunshine 登录");
+                            MessageBox.Show(this, HostText.Get("SavedLoginExpired"), HostText.Get("SunshineLoginTitle"));
                     }
                 }
 
@@ -251,7 +252,7 @@ internal sealed class HostWindow : Form
                 {
                     using var login = new LoginWindow();
                     if (login.ShowDialog(this) != DialogResult.OK) {
-                        hostStatus.Text = "已取消本次配对登录。";
+                        hostStatus.Text = HostText.Get("PairingLoginCancelled");
                         return;
                     }
 
@@ -263,26 +264,26 @@ internal sealed class HostWindow : Form
                         try { savedLogin.Save(fingerprint, entered); }
                         catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException)
                         {
-                            MessageBox.Show(this, "本次登录成功，Windows 未能保存此次凭据。", "Sunshine 登录");
+                            MessageBox.Show(this, HostText.Get("SaveLoginFailed"), HostText.Get("SunshineLoginTitle"));
                         }
                     }
                 }
             }
 
             if (IsDisposed || pairingApi == null) return;
-            hostStatus.Text = "本机 Sunshine 已连接。";
+            hostStatus.Text = HostText.Get("LocalSunshineConnected");
             DialogResult result;
             do {
                 using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
                 result = window.ShowDialog(this);
             } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
             if (result == DialogResult.OK && !IsDisposed)
-                hostStatus.Text = "Sunshine 已接受配对，请在控制端确认连接。";
+                hostStatus.Text = HostText.Get("SunshineAcceptedPairing");
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
             or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (!IsDisposed) hostStatus.Text = $"无法完成配对。{e.Message}";
+            if (!IsDisposed) hostStatus.Text = HostText.Format("PairingFailedWithDetails", e.Message);
         }
     }
 
@@ -308,7 +309,7 @@ internal sealed class HostWindow : Form
         if (refreshing || pairingActive || closed.IsCancellationRequested) return;
         refreshing = true;
         UpdateActions();
-        hostStatus.Text = "正在检查网络地址和本机 Sunshine 端口…";
+        hostStatus.Text = HostText.Get("CheckingHostNetwork");
         try {
             var options = await Task.Run(HostAddresses.Read, closed.Token);
             if (closed.IsCancellationRequested) return;
@@ -328,16 +329,16 @@ internal sealed class HostWindow : Form
             if (closed.IsCancellationRequested) return;
             streamPortReady = await stream;
             pairingPortReady = await management;
-            hostStatus.Text = !streamPortReady ? "本机串流端口未响应。请检查 Sunshine 是否运行，然后刷新。"
-                : !pairingPortReady ? "本机串流端口已监听，但管理端口未响应。请检查 Sunshine 后刷新。"
-                : options.Length == 0 ? "Sunshine 已响应。请连接网络后刷新，以获取扫码地址。"
-                : "本机 Sunshine 已响应。控制端是否可达还取决于网络和防火墙。";
+            hostStatus.Text = !streamPortReady ? HostText.Get("StreamPortUnavailable")
+                : !pairingPortReady ? HostText.Get("AdminPortUnavailable")
+                : options.Length == 0 ? HostText.Get("NoHostAddress")
+                : HostText.Get("HostReachabilityHint");
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException or System.Net.NetworkInformation.NetworkInformationException
                 or IOException or UnauthorizedAccessException)
         {
             streamPortReady = pairingPortReady = false;
-            if (!closed.IsCancellationRequested) hostStatus.Text = "无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。";
+            if (!closed.IsCancellationRequested) hostStatus.Text = HostText.Get("HostNetworkCheckFailed");
         }
         finally {
             refreshing = false;

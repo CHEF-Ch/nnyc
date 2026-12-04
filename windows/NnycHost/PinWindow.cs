@@ -4,9 +4,9 @@ internal sealed class PinWindow : Form
 {
     private readonly SunshinePairingApi api;
     private readonly ComboBox devices = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly TextBox pin = new() { Dock = DockStyle.Fill, MaxLength = 4, AccessibleName = "四位 PIN", UseSystemPasswordChar = true };
-    private readonly Button confirm = new() { Text = "确认配对", AutoSize = true, Enabled = false };
-    private readonly Button refresh = new() { Text = "刷新请求", AutoSize = true };
+    private readonly TextBox pin = new() { Dock = DockStyle.Fill, MaxLength = 4, AccessibleName = HostText.Get("FourDigitPin"), UseSystemPasswordChar = true };
+    private readonly Button confirm = new() { Text = HostText.Get("ConfirmPairing"), AutoSize = true, Enabled = false };
+    private readonly Button refresh = new() { Text = HostText.Get("RefreshRequests"), AutoSize = true };
     private readonly StatusLabel status = new();
     private readonly CancellationTokenSource lifetime = new();
     private bool busy;
@@ -19,7 +19,7 @@ internal sealed class PinWindow : Form
     internal PinWindow(SunshinePairingApi api)
     {
         this.api = api;
-        Text = "nnyc · 输入控制端 PIN";
+        Text = HostText.Get("PinWindowTitle");
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 11);
@@ -28,9 +28,9 @@ internal sealed class PinWindow : Form
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 6 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int row = 0; row < layout.RowCount; row++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "待配对设备", AutoSize = true }, 0, 0);
+        layout.Controls.Add(new Label { Text = HostText.Get("PendingDevices"), AutoSize = true }, 0, 0);
         layout.Controls.Add(devices, 0, 1);
-        layout.Controls.Add(new Label { Text = "控制端屏幕上的四位数字", AutoSize = true }, 0, 2);
+        layout.Controls.Add(new Label { Text = HostText.Get("PinInputHint"), AutoSize = true }, 0, 2);
         layout.Controls.Add(pin, 0, 3);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         actions.Controls.AddRange([confirm, refresh]);
@@ -39,7 +39,7 @@ internal sealed class PinWindow : Form
         Controls.Add(layout);
         WindowTheme.Apply(this, confirm);
         AcceptButton = confirm;
-        devices.AccessibleName = "待配对设备";
+        devices.AccessibleName = HostText.Get("PendingDevices");
         pin.TextChanged += (_, _) => UpdateButton();
         devices.SelectedIndexChanged += (_, _) => { pin.Clear(); UpdateButton(); };
         refresh.Click += async (_, _) => await RunAsync(false);
@@ -68,17 +68,17 @@ internal sealed class PinWindow : Form
                 if (IsDisposed) return;
                 pin.Clear();
                 if (accepted) { DialogResult = DialogResult.OK; return; }
-                status.Text = "确认未成功。请核对控制端 PIN，必要时重新发起配对。";
+                status.Text = HostText.Get("PinRejected");
             }
-            else status.Text = submit ? "请求已变更，请重新核对设备。"
-                : requests.Length == 0 ? "请在控制端发起配对，然后点「刷新请求」。" : "核对设备名称和来源地址后输入 PIN。";
+            else status.Text = submit ? HostText.Get("PairingRequestChanged")
+                : requests.Length == 0 ? HostText.Get("StartPairingFirst") : HostText.Get("VerifyDeviceForPin");
             devices.Items.Clear();
             devices.Items.AddRange(requests.Select(p => new Choice(p)).ToArray());
             if (devices.Items.Count == 1) devices.SelectedIndex = 0;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (!IsDisposed) status.Text = "无法确认请求，请检查 Sunshine 服务和本机登录后重试。";
+            if (!IsDisposed) status.Text = HostText.Get("ManualPairingUnavailable");
         }
         finally
         {

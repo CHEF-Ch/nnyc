@@ -7,7 +7,7 @@ internal static class PrivacyDisplayProfile
     internal static IReadOnlyDictionary<string, string> Build(Guid target, IReadOnlySet<Guid> verifiedVirtualDisplays)
     {
         if (target == Guid.Empty || !verifiedVirtualDisplays.Contains(target))
-            throw new InvalidOperationException("需要 Sunshine 可识别且已验证的虚拟显示输出。");
+            throw new InvalidOperationException(HostText.Get("VirtualDisplayRequired"));
 
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {

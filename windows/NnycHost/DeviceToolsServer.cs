@@ -33,7 +33,7 @@ internal sealed class DeviceToolsServer : IDisposable
     {
         var directory = new DirectoryInfo(Path.GetFullPath(folder));
         if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("请选择本机已存在的普通目录。");
+            throw new IOException(HostText.Get("ToolsInvalidShareFolder"));
         this.folder = directory.FullName;
         this.privacy = privacy;
         this.screensavers = screensavers;
@@ -87,7 +87,7 @@ internal sealed class DeviceToolsServer : IDisposable
                     JsonException or FormatException or ArgumentException or System.ComponentModel.Win32Exception)
                 {
                     string message = e is InvalidOperationException or InvalidDataException or UnauthorizedAccessException
-                        ? e.Message : "操作失败。请检查文件、同名冲突和本机目录权限。";
+                        ? e.Message : HostText.Get("ToolsRequestFailed");
                     await WriteAsync(stream, new { ok = false, error = message }, token);
                 }
             }
@@ -109,7 +109,7 @@ internal sealed class DeviceToolsServer : IDisposable
 
         if (request.Operation == "privacy-thumbnail")
         {
-            var library = screensavers ?? throw new InvalidOperationException("请更新电脑端 nnyc 后使用屏保图库。");
+            var library = screensavers ?? throw new InvalidOperationException(HostText.Get("UpdateHostForScreensavers"));
             byte[] preview = library.Thumbnail(request.Name ?? "");
             await WriteAsync(stream, new { ok = true, size = preview.Length }, token);
             await stream.WriteAsync(preview, token);
@@ -118,7 +118,7 @@ internal sealed class DeviceToolsServer : IDisposable
 
         if (request.Operation is "privacy-list" or "privacy-select" or "privacy-upload")
         {
-            var library = screensavers ?? throw new InvalidOperationException("请更新电脑端 nnyc 后使用屏保图库。");
+            var library = screensavers ?? throw new InvalidOperationException(HostText.Get("UpdateHostForScreensavers"));
             if (request.Operation == "privacy-select")
             {
                 library.Select(request.Name ?? "");
@@ -129,7 +129,7 @@ internal sealed class DeviceToolsServer : IDisposable
                 string name = request.Name ?? "";
                 library.ValidateNew(name, request.Size);
                 byte[] hash = Convert.FromHexString(request.Sha256 ?? "");
-                if (hash.Length != 32) throw new InvalidDataException("图片校验信息无效。");
+                if (hash.Length != 32) throw new InvalidDataException(HostText.Get("InvalidPictureHash"));
                 await WriteAsync(stream, new { ok = true }, token);
                 await library.ImportAsync(name, request.Size, hash, stream, token);
             }
@@ -140,7 +140,7 @@ internal sealed class DeviceToolsServer : IDisposable
 
         var directory = new DirectoryInfo(folder);
         if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("接收目录已不可用。");
+            throw new IOException(HostText.Get("ShareFolderUnavailable"));
         if (request.Operation == "list")
         {
             var files = directory.EnumerateFiles().Where(IsShareable).Take(120)
@@ -150,14 +150,14 @@ internal sealed class DeviceToolsServer : IDisposable
         }
 
         if (request.Operation is not ("upload" or "download") || request.Name == null)
-            throw new InvalidDataException("无法识别此设备工具操作。");
+            throw new InvalidDataException(HostText.Get("UnknownToolOperation"));
         TransferInbox.ValidateName(request.Name);
         if (request.Operation == "upload")
         {
             if (request.Size is < 0 or > TransferInbox.MaxFileBytes || request.Sha256?.Length != 64)
-                throw new InvalidDataException("文件大小或校验信息无效。");
+                throw new InvalidDataException(HostText.Get("InvalidSizeOrHash"));
             if (File.Exists(Path.Combine(folder, request.Name)))
-                throw new InvalidDataException("共享目录里已有同名文件。");
+                throw new InvalidDataException(HostText.Get("SharedFileExists"));
             byte[] hash = Convert.FromHexString(request.Sha256);
             await WriteAsync(stream, new { ok = true }, token);
             await TransferInbox.ReceiveAsync(folder, request.Name, request.Size, hash, stream, token, requireEndOfStream: false);
@@ -166,10 +166,10 @@ internal sealed class DeviceToolsServer : IDisposable
         else
         {
             var file = new FileInfo(Path.Combine(folder, request.Name));
-            if (!file.Exists || !IsShareable(file)) throw new InvalidDataException("该文件不可下载。");
+            if (!file.Exists || !IsShareable(file)) throw new InvalidDataException(HostText.Get("FileNotDownloadable"));
             await using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read,
                 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (input.Length > TransferInbox.MaxFileBytes) throw new InvalidDataException("文件超过大小限制。");
+            if (input.Length > TransferInbox.MaxFileBytes) throw new InvalidDataException(HostText.Get("FileTooLarge"));
             byte[] hash = await SHA256.HashDataAsync(input, token);
             input.Position = 0;
             await WriteAsync(stream, new { ok = true, size = input.Length, sha256 = Convert.ToHexString(hash) }, token);
@@ -190,16 +190,16 @@ internal sealed class DeviceToolsServer : IDisposable
         byte[] prefix = new byte[4];
         await stream.ReadExactlyAsync(prefix, token);
         int size = BinaryPrimitives.ReadInt32BigEndian(prefix);
-        if (size is < 1 or > MaxHeader) throw new InvalidDataException("请求长度无效。");
+        if (size is < 1 or > MaxHeader) throw new InvalidDataException(HostText.Get("InvalidRequestLength"));
         byte[] data = new byte[size];
         await stream.ReadExactlyAsync(data, token);
-        return JsonSerializer.Deserialize<Request>(data, Json) ?? throw new InvalidDataException("请求无效。");
+        return JsonSerializer.Deserialize<Request>(data, Json) ?? throw new InvalidDataException(HostText.Get("InvalidRequest"));
     }
 
     private static async Task WriteAsync(Stream stream, object value, CancellationToken token)
     {
         byte[] data = JsonSerializer.SerializeToUtf8Bytes(value, Json);
-        if (data.Length > MaxHeader) throw new InvalidDataException("返回信息过长。");
+        if (data.Length > MaxHeader) throw new InvalidDataException(HostText.Get("ResponseTooLong"));
         byte[] prefix = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(prefix, data.Length);
         await stream.WriteAsync(prefix, token);
