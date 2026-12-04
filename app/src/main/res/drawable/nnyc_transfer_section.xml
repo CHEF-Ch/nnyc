@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_activated="true">
-        <shape><solid android:color="@color/nnyc_transfer_selected" /><corners android:radius="9dp" /></shape>
-    </item>
-    <item android:drawable="@drawable/nnyc_transfer_crumb" />
-</selector>

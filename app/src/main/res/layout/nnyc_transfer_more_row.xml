@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Button xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/nnyc_transfer_more"
-    style="@style/NnycTransferButton"
+    style="@style/NnycHomeButton"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="52dp"

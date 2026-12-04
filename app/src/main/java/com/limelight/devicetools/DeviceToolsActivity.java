@@ -194,9 +194,9 @@ public final class DeviceToolsActivity extends Activity {
             if (!busy && action != null) action.run();
         });
 
-        tintStartDrawable(sectionFiles, R.color.nnyc_transfer_action);
-        tintStartDrawable(sectionHistory, R.color.nnyc_transfer_action);
-        tintStartDrawable(upload, R.color.nnyc_transfer_button_ink);
+        tintStartDrawable(sectionFiles, R.color.nnyc_home_action);
+        tintStartDrawable(sectionHistory, R.color.nnyc_home_action);
+        tintStartDrawable(upload, R.color.nnyc_home_button_ink);
 
         String hostName = getIntent().getStringExtra(HOST_NAME);
         TextView host = findViewById(R.id.nnyc_transfer_host_name);
@@ -239,7 +239,6 @@ public final class DeviceToolsActivity extends Activity {
 
         boolean compact = windowWidth < dp(720);
         compactLayout = compact;
-        findViewById(R.id.nnyc_transfer_columns).setVisibility(compact ? View.GONE : View.VISIBLE);
         body.setOrientation(compact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         sidebar.setOrientation(compact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
 
@@ -345,9 +344,9 @@ public final class DeviceToolsActivity extends Activity {
         sectionFiles.setActivated(files);
         sectionHistory.setActivated(!files);
         sectionFiles.setTextColor(ContextCompat.getColor(this,
-                files ? R.color.nnyc_transfer_primary : R.color.nnyc_transfer_secondary));
+                files ? R.color.nnyc_home_primary : R.color.nnyc_home_secondary));
         sectionHistory.setTextColor(ContextCompat.getColor(this,
-                files ? R.color.nnyc_transfer_secondary : R.color.nnyc_transfer_primary));
+                files ? R.color.nnyc_home_secondary : R.color.nnyc_home_primary));
     }
 
     private void openRoot() {
@@ -453,7 +452,7 @@ public final class DeviceToolsActivity extends Activity {
         crumb.setSingleLine(true);
         boolean current = root ? folder.isEmpty() : target.equals(folder);
         crumb.setTextColor(ContextCompat.getColor(this,
-                current ? R.color.nnyc_transfer_primary : R.color.nnyc_transfer_secondary));
+                current ? R.color.nnyc_home_primary : R.color.nnyc_home_secondary));
         if (current) crumb.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         if (root) crumb.setOnClickListener(view -> openRoot());
         else crumb.setOnClickListener(view -> navigateTo(target));
@@ -465,7 +464,7 @@ public final class DeviceToolsActivity extends Activity {
         ImageView chevron = new ImageView(this);
         chevron.setImageResource(R.drawable.nnyc_ic_chevron);
         chevron.setImageTintList(ColorStateList.valueOf(
-                ContextCompat.getColor(this, R.color.nnyc_transfer_secondary)));
+                ContextCompat.getColor(this, R.color.nnyc_home_secondary)));
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         path.addView(chevron, new LinearLayout.LayoutParams(dp(16), dp(16)));
     }
@@ -515,8 +514,8 @@ public final class DeviceToolsActivity extends Activity {
         }
         feedback.setVisibility(View.VISIBLE);
         status.setText(message);
-        int color = ContextCompat.getColor(this, failed ? R.color.nnyc_transfer_attention
-                : working ? R.color.nnyc_transfer_action : R.color.nnyc_transfer_success);
+        int color = ContextCompat.getColor(this, failed ? R.color.nnyc_home_attention
+                : R.color.nnyc_home_action);
         status.setTextColor(color);
         progress.setVisibility(working ? View.VISIBLE : View.GONE);
         feedbackIcon.setVisibility(working ? View.GONE : View.VISIBLE);
@@ -773,7 +772,7 @@ public final class DeviceToolsActivity extends Activity {
             if (entry.directory) {
                 icon.setImageResource(R.drawable.nnyc_ic_folder);
                 icon.setImageTintList(ColorStateList.valueOf(
-                        ContextCompat.getColor(DeviceToolsActivity.this, R.color.nnyc_transfer_folder)));
+                        ContextCompat.getColor(DeviceToolsActivity.this, R.color.nnyc_home_action)));
                 size.setText("—");
                 download.setVisibility(View.GONE);
                 String child = folder.isEmpty() ? entry.name : folder + "/" + entry.name;
@@ -785,7 +784,7 @@ public final class DeviceToolsActivity extends Activity {
             else {
                 icon.setImageResource(R.drawable.nnyc_ic_file);
                 icon.setImageTintList(ColorStateList.valueOf(
-                        ContextCompat.getColor(DeviceToolsActivity.this, R.color.nnyc_transfer_secondary)));
+                        ContextCompat.getColor(DeviceToolsActivity.this, R.color.nnyc_home_secondary)));
                 size.setText(Formatter.formatShortFileSize(DeviceToolsActivity.this, entry.size));
                 download.setVisibility(View.VISIBLE);
                 download.setContentDescription(getString(R.string.nnyc_transfer_download_named, entry.name));

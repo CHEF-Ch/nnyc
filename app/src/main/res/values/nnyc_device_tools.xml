@@ -84,7 +84,4 @@
     <string name="nnyc_transfer_download_named">Download %1$s</string>
     <string name="nnyc_transfer_open_folder">Open %1$s</string>
     <string name="nnyc_transfer_exit">Exit</string>
-    <string name="nnyc_transfer_column_name">Name</string>
-    <string name="nnyc_transfer_column_size">Size</string>
-    <string name="nnyc_transfer_column_actions">Actions</string>
 </resources>

@@ -84,7 +84,4 @@
     <string name="nnyc_transfer_download_named">下载 %1$s</string>
     <string name="nnyc_transfer_open_folder">打开 %1$s</string>
     <string name="nnyc_transfer_exit">退出</string>
-    <string name="nnyc_transfer_column_name">名称</string>
-    <string name="nnyc_transfer_column_size">大小</string>
-    <string name="nnyc_transfer_column_actions">操作</string>
 </resources>

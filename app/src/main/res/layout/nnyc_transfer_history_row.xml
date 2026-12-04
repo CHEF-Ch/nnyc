@@ -15,7 +15,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="@color/nnyc_transfer_primary"
+        android:textColor="@color/nnyc_home_primary"
         android:textSize="15sp" />
 
     <TextView
@@ -23,6 +23,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="@color/nnyc_transfer_secondary"
+        android:textColor="@color/nnyc_home_secondary"
         android:textSize="13sp" />
 </LinearLayout>

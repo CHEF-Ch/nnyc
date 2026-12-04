@@ -19,7 +19,7 @@
         android:importantForAccessibility="no"
         android:scaleType="fitCenter"
         android:src="@drawable/nnyc_ic_file"
-        android:tint="@color/nnyc_transfer_secondary" />
+        android:tint="@color/nnyc_home_secondary" />
 
     <TextView
         android:id="@+id/nnyc_transfer_row_name"
@@ -29,7 +29,7 @@
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="2"
-        android:textColor="@color/nnyc_transfer_primary"
+        android:textColor="@color/nnyc_home_primary"
         android:textSize="15sp" />
 
     <TextView
@@ -40,12 +40,12 @@
         android:ellipsize="end"
         android:gravity="end"
         android:maxLines="1"
-        android:textColor="@color/nnyc_transfer_secondary"
+        android:textColor="@color/nnyc_home_secondary"
         android:textSize="12sp" />
 
     <Button
         android:id="@+id/nnyc_transfer_row_download"
-        style="@style/NnycTransferButton"
+        style="@style/NnycHomeButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"

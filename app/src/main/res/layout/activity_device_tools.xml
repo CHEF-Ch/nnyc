@@ -3,7 +3,7 @@
     android:id="@+id/nnyc_transfer_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/nnyc_transfer_background">
+    android:background="@color/nnyc_home_background">
 
     <LinearLayout
         android:id="@+id/nnyc_transfer_content"
@@ -28,12 +28,12 @@
             <ImageView
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="@drawable/nnyc_transfer_section"
+                android:background="@drawable/nnyc_device_hero"
                 android:importantForAccessibility="no"
                 android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/nnyc_ic_folder"
-                android:tint="@color/nnyc_transfer_action" />
+                android:tint="@color/nnyc_home_action" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -47,7 +47,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
                     android:text="@string/nnyc_file_transfer_title"
-                    android:textColor="@color/nnyc_transfer_primary"
+                    android:textColor="@color/nnyc_home_primary"
                     android:textSize="22sp" />
 
                 <TextView
@@ -57,23 +57,22 @@
                     android:layout_marginTop="2dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="@color/nnyc_transfer_secondary"
+                    android:textColor="@color/nnyc_home_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/nnyc_transfer_exit"
-                style="@style/NnycTransferButton"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/nnyc_transfer_crumb"
+                android:background="@drawable/nnyc_secondary_action"
                 android:minWidth="64dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="@string/nnyc_transfer_exit"
                 android:textAllCaps="false"
-                android:textColor="@color/nnyc_transfer_primary" />
+                android:textColor="@color/nnyc_home_primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -87,7 +86,6 @@
 
             <LinearLayout
                 android:id="@+id/nnyc_transfer_sidebar"
-                android:background="@color/nnyc_transfer_shell"
                 android:layout_width="176dp"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
@@ -95,10 +93,10 @@
 
                 <Button
                     android:id="@+id/nnyc_transfer_section_files"
-                    style="@style/NnycTransferButton"
+                    style="@style/NnycHomeButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/nnyc_transfer_section"
+                    android:background="@drawable/nnyc_device_row"
                     android:drawableStart="@drawable/nnyc_ic_monitor"
                     android:drawablePadding="8dp"
                     android:gravity="start|center_vertical"
@@ -108,11 +106,11 @@
 
                 <Button
                     android:id="@+id/nnyc_transfer_section_history"
-                    style="@style/NnycTransferButton"
+                    style="@style/NnycHomeButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:background="@drawable/nnyc_transfer_section"
+                    android:background="@drawable/nnyc_device_row"
                     android:drawableStart="@drawable/nnyc_ic_history"
                     android:drawablePadding="8dp"
                     android:gravity="start|center_vertical"
@@ -125,7 +123,7 @@
                 android:id="@+id/nnyc_transfer_divider"
                 android:layout_width="1dp"
                 android:layout_height="match_parent"
-                android:background="@color/nnyc_transfer_border" />
+                android:background="@color/nnyc_home_border" />
 
             <LinearLayout
                 android:id="@+id/nnyc_transfer_main"
@@ -157,7 +155,6 @@
 
                             <HorizontalScrollView
                                 android:id="@+id/nnyc_transfer_path_scroll"
-                                android:background="@drawable/nnyc_transfer_path_background"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:scrollbars="none">
@@ -179,41 +176,38 @@
 
                                 <ImageButton
                                     android:id="@+id/nnyc_transfer_back"
-                                    android:stateListAnimator="@null"
                                     android:layout_width="48dp"
                                     android:layout_height="48dp"
-                                    android:background="@drawable/nnyc_transfer_crumb"
+                                    android:background="@drawable/nnyc_secondary_action"
                                     android:contentDescription="@string/nnyc_transfer_back_action"
                                     android:padding="12dp"
                                     android:scaleType="fitCenter"
                                     android:src="@drawable/nnyc_ic_back"
-                                    android:tint="@color/nnyc_transfer_action" />
+                                    android:tint="@color/nnyc_home_action" />
 
                                 <ImageButton
                                     android:id="@+id/nnyc_transfer_up"
-                                    android:stateListAnimator="@null"
                                     android:layout_width="48dp"
                                     android:layout_height="48dp"
                                     android:layout_marginStart="6dp"
-                                    android:background="@drawable/nnyc_transfer_crumb"
+                                    android:background="@drawable/nnyc_secondary_action"
                                     android:contentDescription="@string/nnyc_transfer_up_action"
                                     android:padding="12dp"
                                     android:scaleType="fitCenter"
                                     android:src="@drawable/nnyc_ic_up"
-                                    android:tint="@color/nnyc_transfer_action" />
+                                    android:tint="@color/nnyc_home_action" />
 
                                 <ImageButton
                                     android:id="@+id/nnyc_transfer_refresh"
-                                    android:stateListAnimator="@null"
                                     android:layout_width="48dp"
                                     android:layout_height="48dp"
                                     android:layout_marginStart="6dp"
-                                    android:background="@drawable/nnyc_transfer_crumb"
+                                    android:background="@drawable/nnyc_secondary_action"
                                     android:contentDescription="@string/nnyc_transfer_refresh_action"
                                     android:padding="12dp"
                                     android:scaleType="fitCenter"
                                     android:src="@drawable/nnyc_ic_refresh"
-                                    android:tint="@color/nnyc_transfer_action" />
+                                    android:tint="@color/nnyc_home_action" />
 
                                 <View
                                     android:id="@+id/nnyc_transfer_toolbar_space"
@@ -232,46 +226,14 @@
                                     android:minHeight="48dp"
                                     android:paddingStart="16dp"
                                     android:paddingEnd="16dp"
-                                    android:text="@string/nnyc_transfer_upload_action"  android:background="@drawable/nnyc_transfer_primary" android:textColor="@color/nnyc_transfer_button_ink"/>
+                                    android:text="@string/nnyc_transfer_upload_action"/>
                             </LinearLayout>
                         </LinearLayout>
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="1dp"
-                            android:background="@color/nnyc_transfer_border" />
-
-                        <LinearLayout
-                            android:id="@+id/nnyc_transfer_columns"
-                            android:layout_width="match_parent"
-                            android:layout_height="36dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="8dp">
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/nnyc_transfer_column_name"
-                                android:textColor="@color/nnyc_transfer_secondary"
-                                android:textSize="12sp" />
-                            <TextView
-                                android:layout_width="88dp"
-                                android:layout_height="wrap_content"
-                                android:gravity="end"
-                                android:text="@string/nnyc_transfer_column_size"
-                                android:textColor="@color/nnyc_transfer_secondary"
-                                android:textSize="12sp" />
-                            <TextView
-                                android:layout_width="76dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:gravity="center"
-                                android:text="@string/nnyc_transfer_column_actions"
-                                android:textColor="@color/nnyc_transfer_secondary"
-                                android:textSize="12sp" />
-                        </LinearLayout>
+                            android:background="@color/nnyc_home_border" />
 
                         <FrameLayout
                             android:id="@+id/nnyc_transfer_list_area"
@@ -284,7 +246,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
                                 android:clipToPadding="false"
-                                android:divider="@color/nnyc_transfer_border"
+                                android:divider="@color/nnyc_home_border"
                                 android:dividerHeight="1dp"
                                 android:paddingBottom="8dp" />
 
@@ -295,7 +257,7 @@
                                 android:layout_height="40dp"
                                 android:layout_gravity="center"
                                 android:importantForAccessibility="no"
-                                android:indeterminateTint="@color/nnyc_transfer_action"
+                                android:indeterminateTint="@color/nnyc_home_action"
                                 android:visibility="gone" />
 
                             <LinearLayout
@@ -313,7 +275,7 @@
                                     android:importantForAccessibility="no"
                                     android:scaleType="fitCenter"
                                     android:src="@drawable/nnyc_ic_folder"
-                                    android:tint="@color/nnyc_transfer_secondary" />
+                                    android:tint="@color/nnyc_home_secondary" />
 
                                 <TextView
                                     android:id="@+id/nnyc_transfer_empty_text"
@@ -322,7 +284,7 @@
                                     android:layout_marginTop="10dp"
                                     android:gravity="center"
                                     android:text="@string/nnyc_tools_empty_folder"
-                                    android:textColor="@color/nnyc_transfer_secondary"
+                                    android:textColor="@color/nnyc_home_secondary"
                                     android:textSize="14sp" />
                             </LinearLayout>
                         </FrameLayout>
@@ -341,7 +303,7 @@
                             android:layout_height="0dp"
                             android:layout_weight="1"
                             android:clipToPadding="false"
-                            android:divider="@color/nnyc_transfer_border"
+                            android:divider="@color/nnyc_home_border"
                             android:dividerHeight="1dp"
                             android:paddingBottom="8dp" />
 
@@ -352,7 +314,7 @@
                             android:gravity="center"
                             android:padding="28dp"
                             android:text="@string/nnyc_transfer_history_empty"
-                            android:textColor="@color/nnyc_transfer_secondary"
+                            android:textColor="@color/nnyc_home_secondary"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </FrameLayout>
@@ -360,7 +322,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="@color/nnyc_transfer_border" />
+                    android:background="@color/nnyc_home_border" />
 
                 <LinearLayout
                     android:id="@+id/nnyc_transfer_footer"
@@ -378,7 +340,7 @@
                         android:id="@+id/nnyc_transfer_count"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/nnyc_transfer_secondary"
+                        android:textColor="@color/nnyc_home_secondary"
                         android:textSize="13sp" />
 
                     <LinearLayout
@@ -398,7 +360,7 @@
                             android:layout_height="20dp"
                             android:layout_marginEnd="7dp"
                             android:importantForAccessibility="no"
-                            android:indeterminateTint="@color/nnyc_transfer_action"
+                            android:indeterminateTint="@color/nnyc_home_action"
                             android:visibility="gone" />
 
                         <ImageView
@@ -409,7 +371,7 @@
                             android:importantForAccessibility="no"
                             android:scaleType="fitCenter"
                             android:src="@drawable/nnyc_ic_check"
-                            android:tint="@color/nnyc_transfer_action" />
+                            android:tint="@color/nnyc_home_action" />
 
                         <TextView
                             android:id="@+id/nnyc_transfer_status"
@@ -419,12 +381,12 @@
                             android:accessibilityLiveRegion="polite"
                             android:ellipsize="end"
                             android:maxLines="2"
-                            android:textColor="@color/nnyc_transfer_secondary"
+                            android:textColor="@color/nnyc_home_secondary"
                             android:textSize="13sp" />
 
                         <Button
                             android:id="@+id/nnyc_transfer_retry"
-                            style="@style/NnycTransferButton"
+                            style="@style/NnycHomeButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"

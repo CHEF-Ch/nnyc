@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/nnyc_transfer_ripple">
+    android:color="@color/nnyc_home_border">
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
