@@ -13,6 +13,23 @@ internal static class HostFeatureTests
         await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.NormalizePeers("fd00::42",
             System.Net.Sockets.AddressFamily.InterNetwork)));
 
+        var pinRequest = new Uri("https://localhost:47990/api/pin");
+        foreach (var (status, location) in new (int, Uri?)[] {
+            (302, new Uri("/welcome", UriKind.Relative)),
+            (303, new Uri("https://localhost:47990/welcome/", UriKind.Absolute)),
+            (307, new Uri("/welcome?from=setup", UriKind.Relative)) })
+            if (!SetupInstall.IsWelcomeRedirect(pinRequest, status, location))
+                throw new Exception($"Expected {location} to be recognized as the welcome redirect.");
+        foreach (var (status, location) in new (int, Uri?)[] {
+            (200, new Uri("/welcome", UriKind.Relative)), (304, new Uri("/welcome", UriKind.Relative)),
+            (302, null), (302, new Uri("/login", UriKind.Relative)),
+            (302, new Uri("http://localhost:47990/welcome", UriKind.Absolute)),
+            (302, new Uri("https://localhost:47991/welcome", UriKind.Absolute)),
+            (302, new Uri("https://name@localhost:47990/welcome", UriKind.Absolute)),
+            (302, new Uri("https://example.test:47990/welcome", UriKind.Absolute)) })
+            if (SetupInstall.IsWelcomeRedirect(pinRequest, status, location))
+                throw new Exception($"Unexpected welcome redirect acceptance: {status} {location}.");
+
         var virtualTarget = Guid.NewGuid();
         var profile = PrivacyDisplayProfile.Build(virtualTarget, new HashSet<Guid> { virtualTarget });
         if (profile["output_name"] != virtualTarget.ToString("B") ||
@@ -46,7 +63,7 @@ internal static class HostFeatureTests
             foreach (FileInfo file in directory.GetFiles()) file.Delete();
             directory.Delete();
         }
-        Console.WriteLine("PASS scoped firewall inputs, verified virtual display policy and bounded transfer inbox with rollback on failure.");
+        Console.WriteLine("PASS scoped firewall inputs, normalized /welcome redirects, verified virtual display policy and bounded transfer inbox with rollback on failure.");
     }
 
     private static async Task MustFail<T>(Func<Task> action) where T : Exception

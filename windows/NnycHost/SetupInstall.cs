@@ -11,6 +11,13 @@ using Microsoft.Win32;
 
 namespace NnycHost;
 
+internal enum FirstLoginOutcome
+{
+    NoPending,
+    Ready,
+    ExistingLogin
+}
+
 internal static class SetupInstall
 {
     internal const string Payload = "Nnyc.Sunshine.Windows.x64.msi";
@@ -36,7 +43,8 @@ internal static class SetupInstall
 
     internal static async Task<int> RunMsiAsync(string? privateLanHelper)
     {
-        // Only a setup that created a pending marker may prepare a certificate for an existing service.
+        // An existing service may need its public certificate provisioned for this Windows user
+        // even when no pending account marker exists.
         bool present = ServicePresent;
         if (present && !NeedsCertificateExport() && privateLanHelper == null) return 0;
         if (!present && Process.GetProcessesByName("sunshine") is { Length: > 0 })
@@ -110,8 +118,7 @@ internal static class SetupInstall
         {
             try
             {
-                using var cert = SunshinePairingApi.ReadCertificate(false);
-                File.WriteAllText(SunshinePairingApi.UserCertificatePath, cert.ExportCertificatePem());
+                ExportPublicCertificate();
                 return;
             }
             catch (IOException) when (!timeout.IsCancellationRequested)
@@ -121,9 +128,45 @@ internal static class SetupInstall
         }
     }
 
-    internal static async Task<bool> FinishFirstLoginAsync()
+    private static void ExportPublicCertificate()
     {
-        if (!File.Exists(PendingSetup)) return false;
+        using var cert = SunshinePairingApi.ReadCertificate(false);
+        string destination = SunshinePairingApi.UserCertificatePath;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.WriteAllText(destination, cert.ExportCertificatePem());
+    }
+
+    private static bool TryExportPublicCertificate()
+    {
+        try
+        {
+            ExportPublicCertificate();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsWelcomeRedirect(Uri requestUri, int statusCode, Uri? location)
+    {
+        if (location == null || statusCode is not (301 or 302 or 303 or 307 or 308)) return false;
+        Uri target;
+        try { target = location.IsAbsoluteUri ? location : new Uri(requestUri, location); }
+        catch (UriFormatException) { return false; }
+        // Only the local management origin may point at the exact welcome path; redirects are never followed.
+        return string.Equals(target.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(target.Scheme, requestUri.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(target.Host, requestUri.Host, StringComparison.OrdinalIgnoreCase)
+            && target.Port == requestUri.Port
+            && target.UserInfo.Length == 0
+            && string.Equals(target.AbsolutePath.TrimEnd('/'), "/welcome", StringComparison.Ordinal);
+    }
+
+    internal static async Task<FirstLoginOutcome> FinishFirstLoginAsync()
+    {
+        if (!File.Exists(PendingSetup)) return FirstLoginOutcome.NoPending;
 
         string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint);
         var store = new SunshineLoginStore();
@@ -135,17 +178,23 @@ internal static class SetupInstall
             {
                 await previous.ReadPendingAsync(CancellationToken.None);
                 File.Delete(PendingSetup);
-                return true;
+                return FirstLoginOutcome.Ready;
             }
             catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized ||
                 e.StatusCode is not null && (int)e.StatusCode >= 300 && (int)e.StatusCode < 400) { }
         }
 
         using var client = SunshinePairingApi.CreateLocalClient(fingerprint);
-        using var status = await client.GetAsync("api/pin");
-        if ((int)status.StatusCode < 300 || (int)status.StatusCode >= 400 ||
-            status.Headers.Location?.OriginalString != "/welcome")
-            throw new InvalidOperationException(HostText.Get("ExistingSunshineLoginPreserved"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/pin");
+        using var status = await client.SendAsync(request);
+        if (status.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            // Sunshine already has an account without our credentials: keeping it is a normal state.
+            File.Delete(PendingSetup);
+            return FirstLoginOutcome.ExistingLogin;
+        }
+        if (!IsWelcomeRedirect(status.RequestMessage?.RequestUri ?? client.BaseAddress!, (int)status.StatusCode, status.Headers.Location))
+            throw new InvalidOperationException(HostText.Format("SunshinePinUnexpectedResponse", (int)status.StatusCode));
 
         var credentials = existing ?? new NetworkCredential("nnyc", Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
         // Save before the request so the same account can recover from a lost response.
@@ -163,11 +212,10 @@ internal static class SetupInstall
         using var verified = new SunshinePairingApi(credentials, fingerprint);
         await verified.ReadPendingAsync(CancellationToken.None);
         File.Delete(PendingSetup);
-        return true;
+        return FirstLoginOutcome.Ready;
     }
 
-    private static bool NeedsCertificateExport() =>
-        File.Exists(PendingSetup) && !File.Exists(SunshinePairingApi.UserCertificatePath);
+    private static bool NeedsCertificateExport() => !File.Exists(SunshinePairingApi.UserCertificatePath);
 
     internal const int ElevationCancelled = 1223;
     internal const int MsiCancelled = 1602;
@@ -175,6 +223,8 @@ internal static class SetupInstall
     internal static async Task<int> EnsureServiceAsync(string? privateLanHelper, Action? requestElevation = null)
     {
         if (ServicePresent && !NeedsCertificateExport() && privateLanHelper == null) return 0;
+        // A directly readable service certificate needs no elevation just to give this user a copy.
+        if (ServicePresent && privateLanHelper == null && await Task.Run(TryExportPublicCertificate)) return 0;
         using var user = WindowsIdentity.GetCurrent();
         var run = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException(HostText.Get("InstallerMissing")))
         {

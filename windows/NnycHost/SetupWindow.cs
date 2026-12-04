@@ -112,17 +112,18 @@ internal sealed class SetupWindow : Form
 
             status.Text = HostText.Get("WritingApplication");
             string helper = await SetupInstall.InstallHelperAsync(destination);
+            installed = helper;
             restartRequired = code == 3010;
-            bool initialized = false;
+            action.Text = restartRequired ? HostText.Get("Close") : HostText.Get("OpenNnyc");
+            var login = FirstLoginOutcome.NoPending;
             if (!restartRequired && installHost.Checked)
             {
                 status.Text = HostText.Get("CheckingFirstSunshineLogin");
-                initialized = await SetupInstall.FinishFirstLoginAsync();
+                login = await SetupInstall.FinishFirstLoginAsync();
             }
-            installed = helper;
-            action.Text = restartRequired ? HostText.Get("Close") : HostText.Get("OpenNnyc");
             status.Text = restartRequired ? HostText.Get("SetupRestartRequired")
-                : initialized ? HostText.Get("SetupWithLogin")
+                : login == FirstLoginOutcome.Ready ? HostText.Get("SetupWithLogin")
+                : login == FirstLoginOutcome.ExistingLogin ? HostText.Get("SetupWithExistingLogin")
                 : installHost.Checked ? HostText.Get("SetupReady") : HostText.Get("SetupClientOnly");
             if (installHost.Checked && privateLan.Checked) status.Text += "\r\n" + HostText.Get("FirewallReady");
         }

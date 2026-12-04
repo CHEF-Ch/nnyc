@@ -94,9 +94,9 @@ internal sealed class RoleWindow : Form
                 }
                 if (result != 0) { MessageBox.Show(this, result == 3010 ? HostText.Get("RestartBeforeHosting") : HostText.Format("SunshineServiceSetupResult", result)); return; }
                 state.Text = HostText.Get("CheckingSunshineLogin");
-                await SetupInstall.FinishFirstLoginAsync();
+                var login = await SetupInstall.FinishFirstLoginAsync();
                 if (IsDisposed) return;
-                using var window = new HostWindow();
+                using var window = new HostWindow(login == FirstLoginOutcome.ExistingLogin);
                 window.ShowDialog(this);
                 state.Text = ready;
             }

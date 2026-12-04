@@ -108,12 +108,14 @@ internal sealed class HostWindow : Form
     private bool streamPortReady;
     private bool pairingPortReady;
     private bool pairingActive;
+    private readonly bool existingLogin;
     private AddressOption? manualSelection;
     private SunshinePairingApi? pairingApi;
     private readonly SunshineLoginStore savedLogin = new();
 
-    internal HostWindow()
+    internal HostWindow(bool existingLogin = false)
     {
+        this.existingLogin = existingLogin;
         Text = HostText.Get("HostWindowTitle");
         windowIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Icon = windowIcon;
@@ -373,7 +375,7 @@ internal sealed class HostWindow : Form
             hostStatus.Text = !streamPortReady ? HostText.Get("StreamPortUnavailable")
                 : !pairingPortReady ? HostText.Get("AdminPortUnavailable")
                 : options.Length == 0 ? HostText.Get("NoHostAddress")
-                : HostText.Get("HostReachabilityHint");
+                : HostText.Get(existingLogin ? "ExistingSunshineLoginPreserved" : "HostReachabilityHint");
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException or System.Net.NetworkInformation.NetworkInformationException
                 or IOException or UnauthorizedAccessException)

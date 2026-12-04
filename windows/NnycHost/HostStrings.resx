@@ -160,7 +160,7 @@
     <value>已检测到 Sunshine。安装向导将添加 nnyc 助手，并保留 Sunshine 服务、账号和配对。</value>
   </data>
   <data name="ExistingSunshineLoginPreserved" xml:space="preserve">
-    <value>Sunshine 已设置账号，安装向导保留现有登录。</value>
+    <value>已保留现有 Sunshine 账号，配对时可在本机登录。</value>
   </data>
   <data name="ExitNnyc" xml:space="preserve">
     <value>退出 nnyc 助手</value>
@@ -456,6 +456,9 @@
   <data name="SetupTitle" xml:space="preserve">
     <value>安装 nnyc</value>
   </data>
+  <data name="SetupWithExistingLogin" xml:space="preserve">
+    <value>已安装，并保留现有 Sunshine 登录。打开 nnyc 后请使用这台电脑上现有的 Sunshine 账号登录。</value>
+  </data>
   <data name="SetupWithLogin" xml:space="preserve">
     <value>已安装，管理登录已保存在当前 Windows 用户中。</value>
   </data>
@@ -530,6 +533,9 @@
   </data>
   <data name="SunshinePayloadMissing" xml:space="preserve">
     <value>安装包中缺少 Sunshine。</value>
+  </data>
+  <data name="SunshinePinUnexpectedResponse" xml:space="preserve">
+    <value>Sunshine 管理接口返回 {0}，无法确认首次登录状态。请用浏览器打开 https://localhost:47990 检查 Sunshine，或稍后重试。</value>
   </data>
   <data name="SunshineServiceElevation" xml:space="preserve">
     <value>请在 Windows 权限窗口确认，授权后请等待 Sunshine 准备完成。</value>

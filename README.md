@@ -20,8 +20,8 @@ nnyc 是基于 Moonlight Android 的远程桌面和游戏串流项目。Android 
 
 ### 扫码、PIN 与设备管理
 
-- 配对二维码有效期为两分钟，也可复制邀请后在 Android 粘贴。Windows 会显示待确认的配对请求。普通地址码用于添加地址。
-- 手动配对时，在 Windows 点「输入控制端 PIN」，核对设备名称和来源，输入控制端显示的四位 PIN。
+- 在 Windows 点击「开始扫码配对」生成两分钟有效的邀请。在 Android 扫描二维码或粘贴邀请，再在电脑的邀请窗口点「允许」。已添加但尚未配对的主机可直接从「使用配对邀请」打开相机。普通地址码用于添加地址。
+- 使用数字 PIN 时，先在 Android 点主机并打开「使用数字 PIN」，再在 Windows 点「输入控制端 PIN」。窗口会等待请求，核对设备后输入 Android 显示的四位 PIN。
 - Windows 可以从主机地址选择器选用有线、Wi‑Fi、IPv6 或 VPN 地址。已有配对的另一台设备可在原控制端断开后恢复串流。
 - 如已有 Sunshine 服务的公开证书无法读取，可由管理员把公开 `cacert.pem` 导出到 `%LOCALAPPDATA%\nnyc\sunshine-public-cert.pem`。nnyc 会核对证书再调用本机管理接口。
 
