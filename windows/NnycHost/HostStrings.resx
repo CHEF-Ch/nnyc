@@ -647,4 +647,28 @@
   <data name="FirewallInvalidPeers" xml:space="preserve"><value>请输入有效的控制端 IP 或网段。多个地址可换行输入。</value></data>
   <data name="FirewallAddressUnavailable" xml:space="preserve"><value>连接地址已变化。请刷新主机地址并重试。</value></data>
   <data name="FirewallAddressFamily" xml:space="preserve"><value>控制端地址须与选中的本机地址使用相同的 IP 版本。</value></data>
+  <data name="EasyTierInstallOption" xml:space="preserve">
+    <value>安装 EasyTier，启用跨网组网</value>
+  </data>
+  <data name="EasyTierInstalling" xml:space="preserve">
+    <value>正在安装随附的 EasyTier，请确认 Windows 的权限提示。</value>
+  </data>
+  <data name="EasyTierInstalled" xml:space="preserve">
+    <value>EasyTier 已安装。打开 nnyc 后可从主机页面启动并加入虚拟网络。</value>
+  </data>
+  <data name="EasyTierInstallFailed" xml:space="preserve">
+    <value>EasyTier 安装未完成，退出代码为 {0}。</value>
+  </data>
+  <data name="EasyTierPackageUnavailable" xml:space="preserve">
+    <value>无法使用随附的 EasyTier 安装包。</value>
+  </data>
+  <data name="EasyTierOpen" xml:space="preserve">
+    <value>EasyTier</value>
+  </data>
+  <data name="EasyTierOpenFailed" xml:space="preserve">
+    <value>无法打开 EasyTier。{0}</value>
+  </data>
+  <data name="EasyTierHostHint" xml:space="preserve">
+    <value>在 EasyTier 加入同一虚拟网络后，点击「刷新地址」，选本机的 EasyTier 地址，再到「防火墙」批准控制端的组网地址。</value>
+  </data>
 </root>

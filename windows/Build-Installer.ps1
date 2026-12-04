@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)] [string]$SunshineMsi,
     [Parameter(Mandatory=$true)] [string]$MoonlightPortable,
-    [Parameter(Mandatory=$true)] [string]$OutputDirectory
+    [Parameter(Mandatory=$true)] [string]$OutputDirectory,
+    [string]$EasyTierSetup
 )
 $ErrorActionPreference = 'Stop'
 $msi = (Get-Item -LiteralPath $SunshineMsi).FullName
@@ -24,6 +25,13 @@ $project = Join-Path $PSScriptRoot 'NnycHost/NnycHost.csproj'
 $publish = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
     '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true',
     '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', "-p:SunshineInstaller=$msi", "-p:MoonlightPortable=$moonlight", '-o', $staging)
+if ($EasyTierSetup) {
+    $easyTierPackage = (Get-Item -LiteralPath $EasyTierSetup).FullName
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $easyTierPackage).Hash -ne '0F92D378658FE5B5B150F6DBD06C0069B7E9C10E2DC127BCAC6149F5185B5678') {
+        throw 'Unexpected EasyTier 2.6.4 Windows x64 installer digest.'
+    }
+    $publish += "-p:EasyTierInstaller=$easyTierPackage"
+}
 $starterScreensavers = Join-Path (Split-Path $PSScriptRoot -Parent) 'AndroidDev/starter-screensavers'
 if (Test-Path -LiteralPath $starterScreensavers -PathType Container) {
     $publish += "-p:StarterScreensavers=$starterScreensavers"
@@ -35,4 +43,8 @@ if (Test-Path -LiteralPath $outputExe) { throw 'The installer output already exi
 Copy-Item -LiteralPath (Join-Path $staging 'nnyc-host.exe') -Destination $outputExe
 $check = Start-Process -FilePath $outputExe -ArgumentList '--verify-bundle' -Wait -PassThru -WindowStyle Hidden
 if ($check.ExitCode) { throw 'Bundled Sunshine verification failed.' }
+if ($EasyTierSetup) {
+    $easyTierCheck = Start-Process -FilePath $outputExe -ArgumentList '--verify-easytier-bundle' -Wait -PassThru -WindowStyle Hidden
+    if ($easyTierCheck.ExitCode) { throw 'Bundled EasyTier verification failed.' }
+}
 Get-FileHash -LiteralPath $outputExe -Algorithm SHA256

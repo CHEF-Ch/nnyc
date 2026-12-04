@@ -1,6 +1,6 @@
 # nnyc
 
-nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合、配对流程和少量前端定制。串流客户端使用 [Moonlight](https://moonlight-stream.org/)，Windows 被控端使用 [Sunshine](https://github.com/LizardByte/Sunshine)，跨网连接可接入 [Tailscale](https://tailscale.com/)。Android 手机和平板可以控制 Windows 电脑，Windows 控制端基于 Moonlight Qt。
+nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合、配对流程和少量前端定制。串流客户端使用 [Moonlight](https://moonlight-stream.org/)，Windows 被控端使用 [Sunshine](https://github.com/LizardByte/Sunshine)，跨网连接可接入 [EasyTier](https://easytier.cn/)。Android 手机和平板可以控制 Windows 电脑，Windows 控制端基于 Moonlight Qt。
 
 ## 快速开始
 
@@ -14,9 +14,17 @@ nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合
 
 - **同一专用子网**。安装时的「自动配置防火墙」会为 Sunshine 串流和设备工具补齐规则，已有 Sunshine 也可以使用此选项修复。也可以在主机页打开「防火墙 → 修复专用网络规则」。
 - **公用网络或跨子网**。在主机页先选择控制端访问的本机地址，再打开「防火墙」，保存获准的手机或平板 IP，或学校允许的来源网段。支持 IPv4 和 IPv6，本机地址与名单须使用相同的 IP 版本。写入规则需要管理员授权。
-- **更换网络**。规则按本机地址和已保存的来源名单匹配。控制端更换网络后，如果新地址落在名单之外，需要更新名单。两端还需要有可达的网络路径。已有 Tailscale 等虚拟组网时，可以在主机地址选择器里选用它提供的地址。
+- **更换网络**。规则按本机地址和已保存的来源名单匹配。控制端更换网络后，如果新地址落在名单之外，需要更新名单。两端还需要有可达的网络路径。组网后可以用固定的虚拟地址，防火墙只需批准一次该控制端的组网地址。
 
 管理界面端口不在放行范围内。设备工具使用 TCP `48091`。校园网限制仍以学校的网络管理规定为准。
+
+### EasyTier 备用连接
+
+1. Windows 在整合安装器里勾选「安装 EasyTier」，或在「允许控制本机」页面点击 EasyTier。Android 在「设置 → 高级 → EasyTier」从随附的 ARM64 安装包安装，随后按 Android 提示授权 VPN。
+2. 两端在 EasyTier 中加入同一个虚拟网络。电脑端刷新地址，在 nnyc 选择电脑的 EasyTier 地址，打开「防火墙」并批准手机或平板的 EasyTier 地址。
+3. Android 在原主机卡片菜单打开「备用地址」，保存电脑的 EasyTier 地址。nnyc 会先选可达的原有地址，主机探测失败后转用备用地址。已有配对可以直接使用同一张主机卡片。
+
+随附组件使用 [EasyTier 2.6.4](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4)，对应源码及许可见 [上游源码](https://github.com/EasyTier/EasyTier/tree/v2.6.4) 和 [LGPL-3.0](https://github.com/EasyTier/EasyTier/blob/v2.6.4/LICENSE)。组网地址可达性取决于两端的 EasyTier 配置以及网络连通性。备用路径可用时，nnyc 继续使用 Sunshine 与 Moonlight 的原有串流协议。
 
 ### 扫码、PIN 与设备管理
 
@@ -51,6 +59,8 @@ Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装�
 ```powershell
 .\windows\Build-Installer.ps1 -SunshineMsi <MSI路径> -MoonlightPortable <ZIP路径> -OutputDirectory <输出目录>
 ```
+
+本地 Windows 整合安装器可附加 `-EasyTierSetup <EasyTier 2.6.4 Windows x64 安装包路径>`。Android 预览构建可附加 `-PnnycEasyTierAssets=<目录>`，目录中提供固定版本的 `easytier.apk` 与上游的 `EasyTier-LICENSE.txt`。两端打包都会校验原版组件的 SHA-256。
 
 回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。本地自定义屏保素材可以放在 `AndroidDev/starter-screensavers/`，打包时会随对应的本地安装包一起生成。
 

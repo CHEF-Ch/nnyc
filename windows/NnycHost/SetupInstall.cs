@@ -60,6 +60,29 @@ internal static class SetupInstall
             return 0;
         }
 
+        int code = await RunBundledInstallerAsync(Payload, "Sunshine.msi", PayloadSha256, msi =>
+        {
+            var run = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true
+            };
+            foreach (string arg in new[] { "/i", msi, "/qn", "/norestart", "REMOVE=CM_C_firewall" })
+                run.ArgumentList.Add(arg);
+            return run;
+        });
+        if (code is not (0 or 3010)) return code;
+        if (!ServicePresent) throw new IOException(HostText.Get("SunshineAfterInstallMissing"));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(PendingSetup)!);
+        File.WriteAllText(PendingSetup, "pending");
+        if (code == 0) await ExportPublicCertificateAsync();
+        if (privateLanHelper != null) FirewallAccess.ApplyPrivateLan(privateLanHelper);
+        return code;
+    }
+
+    internal static async Task<int> RunBundledInstallerAsync(
+        string payload, string fileName, string sha256, Func<string, ProcessStartInfo> launch)
+    {
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(true, false);
         foreach (var principal in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid })
@@ -71,42 +94,27 @@ internal static class SetupInstall
         var scratch = new DirectoryInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             "nnyc-install-" + Guid.NewGuid().ToString("N")));
         scratch.Create(security);
-        string msi = Path.Combine(scratch.FullName, "Sunshine.msi");
+        string installerPath = Path.Combine(scratch.FullName, fileName);
         try
         {
-            using (var contents = typeof(SetupInstall).Assembly.GetManifestResourceStream(Payload)
-                ?? throw new FileNotFoundException(HostText.Get("SunshinePayloadMissing")))
-            using (var output = new FileStream(msi, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var contents = typeof(SetupInstall).Assembly.GetManifestResourceStream(payload)
+                ?? throw new FileNotFoundException(fileName))
+            using (var output = new FileStream(installerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 contents.CopyTo(output);
 
-            using (var input = File.OpenRead(msi))
+            using (var input = File.OpenRead(installerPath))
             {
-                if (!string.Equals(Convert.ToHexString(SHA256.HashData(input)), PayloadSha256, StringComparison.Ordinal))
-                    throw new CryptographicException(HostText.Get("SunshinePayloadChecksumFailed"));
+                if (!string.Equals(Convert.ToHexString(SHA256.HashData(input)), sha256, StringComparison.Ordinal))
+                    throw new CryptographicException(fileName);
             }
 
-            var run = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
-            {
-                UseShellExecute = false, CreateNoWindow = true
-            };
-            foreach (string arg in new[] { "/i", msi, "/qn", "/norestart", "REMOVE=CM_C_firewall" })
-                run.ArgumentList.Add(arg);
-            using var installer = Process.Start(run) ?? throw new IOException(HostText.Get("MsiStartFailed"));
+            using var installer = Process.Start(launch(installerPath)) ?? throw new IOException(HostText.Get("MsiStartFailed"));
             await installer.WaitForExitAsync();
-            if (installer.ExitCode is not (0 or 3010)) return installer.ExitCode;
-            if (!ServicePresent) throw new IOException(HostText.Get("SunshineAfterInstallMissing"));
-
-            Directory.CreateDirectory(Path.GetDirectoryName(PendingSetup)!);
-            File.WriteAllText(PendingSetup, "pending");
-            if (installer.ExitCode == 0)
-                await ExportPublicCertificateAsync();
-
-            if (privateLanHelper != null) FirewallAccess.ApplyPrivateLan(privateLanHelper);
             return installer.ExitCode;
         }
         finally
         {
-            File.Delete(msi);
+            File.Delete(installerPath);
             scratch.Delete();
         }
     }

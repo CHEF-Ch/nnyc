@@ -53,7 +53,20 @@ internal static class Program
             { return error.HResult; }
         }
 
-        if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() ? 0 : 3;
+        if (args is ["--setup-easytier", var easytierUser, var easytierFolder])
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            if (!EasyTierSetup.BundlePresent || identity.User?.Value != easytierUser) return 5;
+            try { return EasyTierSetup.InstallAsync(easytierFolder).GetAwaiter().GetResult(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException)
+            { return 1603; }
+        }
+
+        if (args is ["--verify-easytier-bundle"])
+            return EasyTierSetup.BundlePresent && EasyTierSetup.VerifyBundle() ? 0 : 3;
+        if (args is ["--verify-bundle"])
+            return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() && EasyTierSetup.VerifyBundle() ? 0 : 3;
         if (args is ["--check-existing-service"]) return SetupInstall.ServicePresent ? 0 : 3;
         if (args is ["--host"])
         {
@@ -140,6 +153,32 @@ internal sealed class HostWindow : Form
         var controls = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         var toggleCode = new Button { Text = HostText.Get("ShowAddressCode"), AutoSize = true, MinimumSize = new Size(126, 44) };
         controls.Controls.AddRange([pairing, toggleCode, refresh]);
+        var easytier = new Button { Text = HostText.Get("EasyTierOpen"), AutoSize = true, MinimumSize = new Size(100, 44) };
+        easytier.Click += async (_, _) =>
+        {
+            easytier.Enabled = false;
+            try
+            {
+                string folder = AppContext.BaseDirectory;
+                if (!EasyTierSetup.IsInstalled(folder) && EasyTierSetup.BundlePresent)
+                {
+                    hostStatus.Text = HostText.Get("EasyTierInstalling");
+                    int result = await EasyTierSetup.EnsureInstalledAsync(folder);
+                    if (IsDisposed) return;
+                    if (result != 0)
+                    {
+                        hostStatus.Text = HostText.Format("EasyTierInstallFailed", result);
+                        return;
+                    }
+                }
+                EasyTierSetup.Open(folder);
+                hostStatus.Text = HostText.Get("EasyTierHostHint");
+            }
+            catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            { if (!IsDisposed) hostStatus.Text = HostText.Format("EasyTierOpenFailed", e.Message); }
+            finally { if (!IsDisposed) easytier.Enabled = true; }
+        };
+        controls.Controls.Add(easytier);
 
         var codePane = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
         var codeHint = new Label

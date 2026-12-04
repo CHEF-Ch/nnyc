@@ -7,11 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>nnyc-host</AssemblyName>
-    <Version>0.3.19-preview</Version>
+    <Version>0.3.20-preview</Version>
     <ApplicationIcon>nnyc-host.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(SunshineInstaller)' != ''">
     <EmbeddedResource Include="$(SunshineInstaller)" LogicalName="Nnyc.Sunshine.Windows.x64.msi" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EasyTierInstaller)' != ''">
+    <EmbeddedResource Include="$(EasyTierInstaller)" LogicalName="Nnyc.EasyTier.Windows.x64.exe" />
   </ItemGroup>
   <ItemGroup Condition="'$(MoonlightPortable)' != ''">
     <EmbeddedResource Include="$(MoonlightPortable)" LogicalName="Nnyc.Moonlight.x64.zip" />

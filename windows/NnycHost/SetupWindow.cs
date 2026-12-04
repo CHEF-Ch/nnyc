@@ -9,6 +9,7 @@ internal sealed class SetupWindow : Form
     private readonly StatusLabel status = new();
     private readonly ProgressBar progress = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 12, Visible = false, AccessibleName = HostText.Get("SetupProgress") };
     private readonly CheckBox installHost = new() { AutoSize = true, Text = HostText.Get("InstallSunshine") };
+    private readonly CheckBox installEasyTier = new() { AutoSize = true, Text = HostText.Get("EasyTierInstallOption") };
     private readonly CheckBox privateLan = new() { AutoSize = true, Checked = true, Text = HostText.Get("AllowPrivateLan") };
     private readonly Button choose = new() { Text = HostText.Get("Browse"), AutoSize = true };
     private readonly Button action = new() { Text = HostText.Get("Install"), MinimumSize = new Size(110, 42), AutoSize = true };
@@ -52,7 +53,8 @@ internal sealed class SetupWindow : Form
         layout.Controls.Add(folder, 0, 3);
         layout.Controls.Add(choose, 1, 3);
         var roles = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        roles.Controls.AddRange([installHost, privateLan]);
+        installEasyTier.Visible = EasyTierSetup.BundlePresent;
+        roles.Controls.AddRange([installHost, privateLan, installEasyTier]);
         layout.Controls.Add(roles, 0, 4);
         layout.SetColumnSpan(roles, 2);
         layout.Controls.Add(progress, 0, 5);
@@ -90,7 +92,7 @@ internal sealed class SetupWindow : Form
 
         working = true;
         progress.Visible = true;
-        installHost.Enabled = action.Enabled = choose.Enabled = folder.Enabled = privateLan.Enabled = false;
+        installHost.Enabled = action.Enabled = choose.Enabled = folder.Enabled = privateLan.Enabled = installEasyTier.Enabled = false;
         cancel.Enabled = false;
         try
         {
@@ -126,6 +128,21 @@ internal sealed class SetupWindow : Form
                 : login == FirstLoginOutcome.ExistingLogin ? HostText.Get("SetupWithExistingLogin")
                 : installHost.Checked ? HostText.Get("SetupReady") : HostText.Get("SetupClientOnly");
             if (installHost.Checked && privateLan.Checked) status.Text += "\r\n" + HostText.Get("FirewallReady");
+            if (installEasyTier.Checked && !restartRequired)
+            {
+                string setupFinished = status.Text;
+                status.Text = HostText.Get("EasyTierInstalling");
+                int easytierResult = await EasyTierSetup.EnsureInstalledAsync(destination);
+                if (easytierResult == 3010)
+                {
+                    restartRequired = true;
+                    action.Text = HostText.Get("Close");
+                }
+                status.Text = setupFinished + "\r\n" + (easytierResult == 0
+                    ? HostText.Get("EasyTierInstalled")
+                    : easytierResult == 3010 ? HostText.Get("SetupRestartRequired")
+                    : HostText.Format("EasyTierInstallFailed", easytierResult));
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException
             or HttpRequestException or OperationCanceledException or System.Security.Cryptography.CryptographicException
@@ -143,6 +160,7 @@ internal sealed class SetupWindow : Form
                 choose.Enabled = folder.Enabled = true;
                 installHost.Enabled = !SetupInstall.ServicePresent;
                 privateLan.Enabled = installHost.Checked;
+                installEasyTier.Enabled = true;
             }
         }
     }
