@@ -109,4 +109,15 @@
     <string name="nnyc_paste_invitation">Paste the pairing invitation</string>
     <string name="nnyc_submit_invitation">Send pairing request</string>
     <string name="nnyc_invitation_required">On your computer, choose Start QR pairing and scan the new invitation, or paste it here.</string>
+    <string name="nnyc_easytier_title">EasyTier</string>
+    <string name="nnyc_easytier_summary">Opens the EasyTier app, or guides you through installing it if it is missing.</string>
+    <string name="nnyc_easytier_permission_title">Allow this app to install EasyTier</string>
+    <string name="nnyc_easytier_permission_message">Allow nnyc to install unknown apps in the system settings, then return here and tap EasyTier again to install it. Tap OK to open the system settings.</string>
+    <string name="nnyc_easytier_preparing">Preparing the EasyTier installer…</string>
+    <string name="nnyc_easytier_install_failed">Could not open the installer. Please install EasyTier manually.</string>
+    <string name="nnyc_easytier_copy_failed">Could not prepare the EasyTier installer. Please install EasyTier manually.</string>
+    <string name="nnyc_easytier_open_failed">Could not open EasyTier. Please open it from the app drawer.</string>
+    <string name="nnyc_backup_address">Backup address</string>
+    <string name="nnyc_backup_address_help">Enter this computer’s EasyTier IP and optional port, or paste its ordinary host address code. Clear the field to remove the backup.</string>
+    <string name="nnyc_easytier_android_version">The bundled EasyTier client requires Android 7.0 or later.</string>
 </resources>

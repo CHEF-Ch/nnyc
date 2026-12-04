@@ -11,8 +11,8 @@ android {
         minSdk 21
         targetSdk 36
 
-        versionName "0.3.19-preview"
-        versionCode = 342
+        versionName "0.3.20-preview"
+        versionCode = 343
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
@@ -23,6 +23,33 @@ android {
     buildFeatures {
         buildConfig = true
         resValues = true
+    }
+
+    // Optional, debug-only EasyTier installer payload. Point the property at an
+    // absolute directory that contains easytier.apk to bundle that APK into
+    // debug builds:
+    //   ./gradlew assembleNonRootDebug -PnnycEasyTierAssets=/abs/path/to/dir
+    // The APK is never committed to the repository and release builds never
+    // contain it.
+    sourceSets {
+        debug {
+            def easyTierAssets = project.findProperty('nnycEasyTierAssets')
+            if (easyTierAssets) {
+                def easyTierAssetsDir = project.file(easyTierAssets.toString())
+                def payload = new File(easyTierAssetsDir, 'easytier.apk')
+                def notice = new File(easyTierAssetsDir, 'EasyTier-LICENSE.txt')
+                if (!payload.isFile() || !notice.isFile()) {
+                    throw new GradleException('The EasyTier payload directory needs easytier.apk and EasyTier-LICENSE.txt.')
+                }
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                payload.eachByte(65536) { bytes, count -> digest.update(bytes, 0, count) }
+                if (digest.digest().encodeHex().toString() !=
+                        '53444ada74838e91504ae8d3ee2688bc91ee9cf43f36b969c07de6af696f723c') {
+                    throw new GradleException('Unexpected EasyTier 2.6.4 Android arm64 APK digest.')
+                }
+                assets.srcDir(easyTierAssetsDir)
+            }
+        }
     }
 
     productFlavors {

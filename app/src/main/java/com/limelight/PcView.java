@@ -27,6 +27,7 @@ import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.AssistedPairingCode;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
+import com.limelight.preferences.HostFallbackAddress;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
 import com.limelight.preferences.StreamSettings;
@@ -156,6 +157,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     private final static int QUALITY_PRESET_ID = 13;
     private final static int DEVICE_TOOLS_ID = 14;
     private final static int PRIVACY_LIBRARY_ID = 15;
+    private final static int BACKUP_ADDRESS_ID = 16;
 
     private void initializeViews() {
         setContentView(R.layout.activity_pc_view);
@@ -608,6 +610,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             menu.add(Menu.NONE, DEVICE_TOOLS_ID, 5, R.string.nnyc_device_tools);
             menu.add(Menu.NONE, PRIVACY_LIBRARY_ID, 5, R.string.nnyc_privacy_library);
         }
+        menu.add(Menu.NONE, BACKUP_ADDRESS_ID, 6, R.string.nnyc_backup_address);
         menu.add(Menu.NONE, TEST_NETWORK_ID, 6, getResources().getString(R.string.pcview_menu_test_network));
         menu.add(Menu.NONE, DELETE_ID, 6, getResources().getString(R.string.pcview_menu_delete_pc));
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 7,  getResources().getString(R.string.pcview_menu_details));
@@ -968,6 +971,40 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         return handleHostAction(menuHostUuid, item.getItemId()) || super.onContextItemSelected(item);
     }
 
+    private void editBackupAddress(ComputerDetails computer) {
+        var input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint(R.string.nnyc_backup_address);
+        ComputerDetails.AddressTuple saved = HostFallbackAddress.read(this, computer.uuid);
+        if (saved != null) input.setText(saved.toString());
+
+        var container = new android.widget.FrameLayout(this);
+        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+        container.setPadding(padding, 0, padding, 0);
+        container.addView(input, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        var dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.nnyc_backup_address)
+                .setMessage(R.string.nnyc_backup_address_help)
+                .setView(container)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String value = input.getText().toString().trim();
+            ComputerDetails.AddressTuple address = HostFallbackAddress.parse(value);
+            if (!value.isEmpty() && address == null) {
+                input.setError(getText(R.string.addpc_unknown_host));
+                return;
+            }
+            HostFallbackAddress.save(this, computer.uuid, address);
+            if (managerBinder != null) managerBinder.invalidateStateForComputer(computer.uuid);
+            dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
     private boolean handleHostAction(String uuid, int itemId) {
         final ComputerObject computer = pcGridAdapter.findByUuid(uuid);
         if (computer == null) return false;
@@ -999,6 +1036,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         removeComputer(computer.details);
                     }
                 }, null);
+                return true;
+
+            case BACKUP_ADDRESS_ID:
+                editBackupAddress(computer.details);
                 return true;
 
             case QUALITY_PRESET_ID:

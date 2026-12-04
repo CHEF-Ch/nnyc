@@ -754,6 +754,11 @@ public class StreamSettings extends Activity {
                 }
             });
 
+            // Add the EasyTier setup shortcut to the advanced category
+            PreferenceCategory easyTierCategory =
+                    (PreferenceCategory) findPreference("category_advanced_settings");
+            EasyTierSetup.addTo(getActivity(), easyTierCategory);
+
             showGroup(getArguments() == null ? 0 : getArguments().getInt(GROUP));
         }
 

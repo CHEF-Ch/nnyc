@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds may bundle an optional EasyTier APK and hand it to the
+         system package installer. Release builds deliberately do not carry this
+         permission or the FileProvider below. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+
+        <!-- Exposes the staged EasyTier APK to the package installer via a
+             short-lived read grant. Not exported, not browsable. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.easytier"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/nnyc_easytier_file_paths" />
+        </provider>
+
+    </application>
+
+</manifest>

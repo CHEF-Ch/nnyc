@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Must match the directory used by EasyTierSetup when staging the APK. -->
+    <cache-path
+        name="easytier_installer"
+        path="easytier/" />
+</paths>

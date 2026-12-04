@@ -101,4 +101,15 @@
     <string name="nnyc_paste_invitation">粘贴配对邀请</string>
     <string name="nnyc_submit_invitation">发起配对</string>
     <string name="nnyc_invitation_required">请在电脑上点「开始扫码配对」生成新的邀请，再扫码或粘贴到这里。</string>
+    <string name="nnyc_easytier_title">EasyTier</string>
+    <string name="nnyc_easytier_summary">打开 EasyTier 应用；若尚未安装，会引导你完成安装。</string>
+    <string name="nnyc_easytier_permission_title">允许本应用安装 EasyTier</string>
+    <string name="nnyc_easytier_permission_message">请在系统设置中允许 nnyc 安装未知应用，然后返回并再次点按 EasyTier 完成安装。点按“确定”打开系统设置。</string>
+    <string name="nnyc_easytier_preparing">正在准备 EasyTier 安装包…</string>
+    <string name="nnyc_easytier_install_failed">无法打开安装程序，请手动安装 EasyTier。</string>
+    <string name="nnyc_easytier_copy_failed">无法准备 EasyTier 安装包，请手动安装 EasyTier。</string>
+    <string name="nnyc_easytier_open_failed">无法打开 EasyTier，请在应用列表中手动打开。</string>
+    <string name="nnyc_backup_address">备用地址</string>
+    <string name="nnyc_backup_address_help">填写这台电脑的 EasyTier 地址，可附端口，也可粘贴普通主机地址码。清空即可移除备用地址。</string>
+    <string name="nnyc_easytier_android_version">随附的 EasyTier 客户端需要 Android 7.0 或更高版本。</string>
 </resources>
