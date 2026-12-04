@@ -75,6 +75,8 @@ Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装�
 
 制作随附中山大学校园网预设的公开 Windows 安装包时，传入 `-CampusFirewallPreset <名单文件路径>`，并在 `AndroidDev/starter-screensavers/` 放入两张初始屏保。名单为逗号或换行分隔的 IPv4 地址或网段。打包脚本会先检查名单和两张屏保是否已编入安装包，通过后才输出文件。预设需要在 Windows 主机页主动载入并经管理员授权保存。
 
+Windows 内嵌组网的开发构建可传入 `-EasyTierCoreZip <EasyTier 2.6.4 Windows x64 官方核心 ZIP 路径>`。安装包校验归档后，可以用 `--prepare-easytier-core <绝对目录>` 提取并校验核心和诊断工具。这是自动组网的构建入口，首次扫码组网仍在开发。
+
 回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。构建 Windows 安装包时会把 `AndroidDev/starter-screensavers/` 中的图片编入初始图库。
 
 ## 上游与许可证

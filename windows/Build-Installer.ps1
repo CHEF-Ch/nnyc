@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)] [string]$MoonlightPortable,
     [Parameter(Mandatory=$true)] [string]$OutputDirectory,
     [string]$EasyTierSetup,
+    [string]$EasyTierCoreZip,
     [string]$CampusFirewallPreset
 )
 $ErrorActionPreference = 'Stop'
@@ -33,6 +34,13 @@ if ($EasyTierSetup) {
     }
     $publish += "-p:EasyTierInstaller=$easyTierPackage"
 }
+if ($EasyTierCoreZip) {
+    $easyTierCore = (Get-Item -LiteralPath $EasyTierCoreZip).FullName
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $easyTierCore).Hash -ne '27AF91E270E554709B048BD32327FEFD2DFCE5062AE1E8701AF7550C6F525F84') {
+        throw 'Unexpected EasyTier 2.6.4 Windows x64 core archive digest.'
+    }
+    $publish += "-p:EasyTierCoreZip=$easyTierCore"
+}
 $starterScreensavers = Join-Path (Split-Path $PSScriptRoot -Parent) 'AndroidDev/starter-screensavers'
 if (Test-Path -LiteralPath $starterScreensavers -PathType Container) {
     $publish += "-p:StarterScreensavers=$starterScreensavers"
@@ -49,6 +57,10 @@ if ($check.ExitCode) { throw 'Bundled Sunshine verification failed.' }
 if ($EasyTierSetup) {
     $easyTierCheck = Start-Process -FilePath $stagedExe -ArgumentList '--verify-easytier-bundle' -Wait -PassThru -WindowStyle Hidden
     if ($easyTierCheck.ExitCode) { throw 'Bundled EasyTier verification failed.' }
+}
+if ($EasyTierCoreZip) {
+    $easyTierCoreCheck = Start-Process -FilePath $stagedExe -ArgumentList '--verify-easytier-core-bundle' -Wait -PassThru -WindowStyle Hidden
+    if ($easyTierCoreCheck.ExitCode) { throw 'Bundled EasyTier core verification failed.' }
 }
 if ($CampusFirewallPreset) {
     $campusCheck = Start-Process -FilePath $stagedExe -ArgumentList '--verify-campus-bundle' -Wait -PassThru -WindowStyle Hidden

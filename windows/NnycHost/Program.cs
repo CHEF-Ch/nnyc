@@ -64,8 +64,20 @@ internal static class Program
             { return 1603; }
         }
 
+        if (args is ["--prepare-easytier-core", var easytierCoreRoot])
+        {
+            if (!Path.IsPathFullyQualified(easytierCoreRoot) || easytierCoreRoot.Contains('"')) return 87;
+            try { EasyTierCoreBundle.Prepare(easytierCoreRoot); return 0; }
+            catch (ArgumentException) { return 87; }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
+                or System.Security.Cryptography.CryptographicException or System.ComponentModel.Win32Exception)
+            { return 1603; }
+        }
+
         if (args is ["--verify-easytier-bundle"])
             return EasyTierSetup.BundlePresent && EasyTierSetup.VerifyBundle() ? 0 : 3;
+        if (args is ["--verify-easytier-core-bundle"])
+            return EasyTierCoreBundle.VerifyBundle() ? 0 : 3;
         if (args is ["--verify-campus-bundle"])
             return FirewallAccess.ReadCampusPreset() != null && StarterScreensaverCount() == 2 ? 0 : 3;
         if (args is ["--verify-bundle"])

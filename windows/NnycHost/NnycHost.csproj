@@ -16,6 +16,9 @@
   <ItemGroup Condition="'$(EasyTierInstaller)' != ''">
     <EmbeddedResource Include="$(EasyTierInstaller)" LogicalName="Nnyc.EasyTier.Windows.x64.exe" />
   </ItemGroup>
+  <ItemGroup Condition="'$(EasyTierCoreZip)' != ''">
+    <EmbeddedResource Include="$(EasyTierCoreZip)" LogicalName="Nnyc.EasyTierCore.Windows.x64.zip" />
+  </ItemGroup>
   <ItemGroup Condition="'$(MoonlightPortable)' != ''">
     <EmbeddedResource Include="$(MoonlightPortable)" LogicalName="Nnyc.Moonlight.x64.zip" />
   </ItemGroup>
