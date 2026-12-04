@@ -2,13 +2,15 @@ namespace NnycHost;
 
 internal sealed class PinWindow : Form
 {
-    private readonly SunshinePairingApi api;
+    private readonly Func<IWin32Window, CancellationToken, Task<SunshinePairingApi?>> connect;
+    private SunshinePairingApi? api;
     private readonly ComboBox devices = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox pin = new() { Dock = DockStyle.Fill, MaxLength = 4, AccessibleName = HostText.Get("FourDigitPin"), UseSystemPasswordChar = true };
     private readonly Button confirm = new() { Text = HostText.Get("ConfirmPairing"), AutoSize = true, Enabled = false };
     private readonly Button refresh = new() { Text = HostText.Get("RefreshRequests"), AutoSize = true };
-    private readonly StatusLabel status = new();
+    private readonly StatusLabel status = new() { Text = HostText.Get("ConnectingLocalSunshine") };
     private readonly CancellationTokenSource lifetime = new();
+    private readonly System.Windows.Forms.Timer watch = new() { Interval = 1200 };
     private bool busy;
 
     private sealed record Choice(PendingPairing Request)
@@ -16,9 +18,9 @@ internal sealed class PinWindow : Form
         public override string ToString() => $"{Request.Name}  ·  {Request.Address}";
     }
 
-    internal PinWindow(SunshinePairingApi api)
+    internal PinWindow(Func<IWin32Window, CancellationToken, Task<SunshinePairingApi?>> connect)
     {
-        this.api = api;
+        this.connect = connect;
         Text = HostText.Get("PinWindowTitle");
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -45,7 +47,8 @@ internal sealed class PinWindow : Form
         refresh.Click += async (_, _) => await RunAsync(false);
         confirm.Click += async (_, _) => await RunAsync(true);
         Shown += async (_, _) => await RunAsync(false);
-        FormClosed += (_, _) => lifetime.Cancel();
+        watch.Tick += async (_, _) => await RunAsync(false);
+        FormClosed += (_, _) => { watch.Stop(); lifetime.Cancel(); };
     }
 
     private void UpdateButton() => confirm.Enabled = !busy && devices.SelectedItem is Choice
@@ -54,14 +57,27 @@ internal sealed class PinWindow : Form
     private async Task RunAsync(bool submit)
     {
         if (busy) return;
+        watch.Stop();
         var choice = devices.SelectedItem as Choice;
         string digits = pin.Text;
         busy = true;
         devices.Enabled = pin.Enabled = refresh.Enabled = confirm.Enabled = false;
         try
         {
+            if (api == null)
+            {
+                status.Text = HostText.Get("ConnectingLocalSunshine");
+                api = await connect(this, lifetime.Token);
+                if (lifetime.IsCancellationRequested) return;
+                if (api == null)
+                {
+                    status.Text = HostText.Get("PairingLoginCancelled");
+                    return;
+                }
+            }
+
             var requests = await api.ReadPendingAsync(lifetime.Token);
-            if (IsDisposed) return;
+            if (lifetime.IsCancellationRequested) return;
             if (submit && choice != null && requests.Count(p => p == choice.Request) == 1)
             {
                 bool accepted = await api.DecideAsync(choice.Request.Id, digits, lifetime.Token, choice.Request.Name);
@@ -75,10 +91,12 @@ internal sealed class PinWindow : Form
             devices.Items.Clear();
             devices.Items.AddRange(requests.Select(p => new Choice(p)).ToArray());
             if (devices.Items.Count == 1) devices.SelectedIndex = 0;
+            else if (devices.Items.Count == 0) watch.Start();
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (!IsDisposed) status.Text = HostText.Get("ManualPairingUnavailable");
+            if (!lifetime.IsCancellationRequested) status.Text = HostText.Format("PairingFailedWithDetails", e.Message);
         }
         finally
         {
@@ -89,7 +107,12 @@ internal sealed class PinWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && !IsDisposed) { lifetime.Cancel(); lifetime.Dispose(); }
+        if (disposing && !IsDisposed)
+        {
+            watch.Dispose();
+            lifetime.Cancel();
+            lifetime.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

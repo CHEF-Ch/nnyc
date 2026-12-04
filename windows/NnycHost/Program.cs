@@ -249,61 +249,30 @@ internal sealed class HostWindow : Form
     {
         try
         {
-            hostStatus.Text = HostText.Get("ConnectingLocalSunshine");
-            string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint, closed.Token);
-            if (closed.IsCancellationRequested) return;
-            if (pairingApi?.Fingerprint != fingerprint)
-            {
-                pairingApi?.Dispose();
-                pairingApi = null;
-            }
-
-            if (pairingApi == null)
-            {
-                NetworkCredential? remembered = null;
-                try { remembered = await Task.Run(() => savedLogin.Read(fingerprint), closed.Token); }
-                catch (System.ComponentModel.Win32Exception) { }
-
-                if (remembered != null)
-                {
-                    try { pairingApi = await ConnectAsync(remembered, fingerprint); }
-                    catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
-                    {
-                        if (!IsDisposed)
-                            MessageBox.Show(this, HostText.Get("SavedLoginExpired"), HostText.Get("SunshineLoginTitle"));
-                    }
-                }
-
-                if (IsDisposed) return;
-                if (pairingApi == null)
-                {
-                    using var login = new LoginWindow();
-                    if (login.ShowDialog(this) != DialogResult.OK) {
-                        hostStatus.Text = HostText.Get("PairingLoginCancelled");
-                        return;
-                    }
-
-                    var entered = new NetworkCredential(login.Username, login.TakePassword());
-                    pairingApi = await ConnectAsync(entered, fingerprint);
-                    if (IsDisposed || pairingApi == null) return;
-                    if (login.RememberLogin)
-                    {
-                        try { savedLogin.Save(fingerprint, entered); }
-                        catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException)
-                        {
-                            MessageBox.Show(this, HostText.Get("SaveLoginFailed"), HostText.Get("SunshineLoginTitle"));
-                        }
-                    }
-                }
-            }
-
-            if (IsDisposed || pairingApi == null) return;
-            hostStatus.Text = HostText.Get("LocalSunshineConnected");
             DialogResult result;
-            do {
-                using Form window = address == null ? new PinWindow(pairingApi) : new PairingWindow(address, pairingApi);
+            if (address == null)
+            {
+                using var window = new PinWindow(GetPairingApiAsync);
                 result = window.ShowDialog(this);
-            } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
+            }
+            else
+            {
+                hostStatus.Text = HostText.Get("ConnectingLocalSunshine");
+                var api = await GetPairingApiAsync(this, closed.Token);
+                if (IsDisposed || api == null)
+                {
+                    if (!IsDisposed) hostStatus.Text = HostText.Get("PairingLoginCancelled");
+                    return;
+                }
+
+                hostStatus.Text = HostText.Get("LocalSunshineConnected");
+                do
+                {
+                    using var window = new PairingWindow(address, api);
+                    result = window.ShowDialog(this);
+                } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
+            }
+
             if (result == DialogResult.OK && !IsDisposed)
                 hostStatus.Text = HostText.Get("SunshineAcceptedPairing");
         }
@@ -314,12 +283,57 @@ internal sealed class HostWindow : Form
         }
     }
 
-    private async Task<SunshinePairingApi?> ConnectAsync(NetworkCredential login, string fingerprint)
+    private async Task<SunshinePairingApi?> GetPairingApiAsync(IWin32Window owner, CancellationToken cancellationToken)
+    {
+        string fingerprint = await Task.Run(SunshinePairingApi.GetFingerprint, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (pairingApi?.Fingerprint != fingerprint)
+        {
+            pairingApi?.Dispose();
+            pairingApi = null;
+        }
+        if (pairingApi != null) return pairingApi;
+
+        NetworkCredential? remembered = null;
+        try { remembered = await Task.Run(() => savedLogin.Read(fingerprint), cancellationToken); }
+        catch (System.ComponentModel.Win32Exception) { }
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (remembered != null)
+        {
+            try { pairingApi = await ConnectAsync(remembered, fingerprint, cancellationToken); }
+            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                if (!cancellationToken.IsCancellationRequested && !IsDisposed)
+                    MessageBox.Show(owner, HostText.Get("SavedLoginExpired"), HostText.Get("SunshineLoginTitle"));
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (IsDisposed || pairingApi != null) return pairingApi;
+
+        using var login = new LoginWindow();
+        if (login.ShowDialog(owner) != DialogResult.OK) return null;
+
+        var entered = new NetworkCredential(login.Username, login.TakePassword());
+        pairingApi = await ConnectAsync(entered, fingerprint, cancellationToken);
+        if (IsDisposed || pairingApi == null || !login.RememberLogin) return pairingApi;
+
+        try { savedLogin.Save(fingerprint, entered); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or ArgumentException)
+        {
+            MessageBox.Show(owner, HostText.Get("SaveLoginFailed"), HostText.Get("SunshineLoginTitle"));
+        }
+        return pairingApi;
+    }
+
+    private async Task<SunshinePairingApi?> ConnectAsync(
+        NetworkCredential login, string fingerprint, CancellationToken cancellationToken)
     {
         SunshinePairingApi? candidate = new(login, fingerprint);
         try
         {
-            await candidate.ReadPendingAsync(closed.Token);
+            await candidate.ReadPendingAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             if (IsDisposed) return null;
             var connected = candidate;
             candidate = null;
@@ -393,8 +407,8 @@ internal sealed class HostWindow : Form
         addresses.Enabled = idle && addresses.Items.Count != 0;
         copy.Enabled = idle && addresses.SelectedItem is AddressOption;
         forget.Enabled = !pairingActive;
-        manualPairing.Enabled = idle && pairingPortReady;
-        pairing.Enabled = manualPairing.Enabled && streamPortReady && addresses.SelectedItem is AddressOption;
+        manualPairing.Enabled = idle;
+        pairing.Enabled = idle && pairingPortReady && streamPortReady && addresses.SelectedItem is AddressOption;
     }
 
     private void UpdateCode()

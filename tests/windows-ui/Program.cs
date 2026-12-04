@@ -36,7 +36,7 @@ internal static class Program
             view.Image = null;
         }
         using var api = new SunshinePairingApi(new NetworkCredential("fixture", "fixture"), new string('a', 64));
-        using var pin = new PinWindow(api);
+        using var pin = new PinWindow((_, _) => Task.FromResult<SunshinePairingApi?>(api));
         if (pin.AcceptButton == null) throw new Exception("No keyboard action for PIN submission");
         using var controller = new ControllerWindow("unused");
         if (controller.AcceptButton == null) throw new Exception("No keyboard action for the desktop");
@@ -74,8 +74,35 @@ internal static class Program
             using var invite = new PairingWindow(IPAddress.Loopback, api);
             invite.Dispose();
         }
+        VerifyPinWindowOpensWhileConnecting();
         VerifyDuplicateLaunchRestoresWindow();
         Console.WriteLine($"PASS at {host.DeviceDpi} DPI: QR pixels, Enter actions, pairing readiness, long status layout, opaque theme, window placement, duplicate launch and invitation disposal.");
+    }
+
+    private static void VerifyPinWindowOpensWhileConnecting()
+    {
+        var waiting = new TaskCompletionSource<SunshinePairingApi?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool opening = false;
+        using var pin = new PinWindow((owner, cancellation) =>
+        {
+            opening = owner is PinWindow { Visible: true };
+            return waiting.Task.WaitAsync(cancellation);
+        })
+        {
+            ShowInTaskbar = false,
+            Opacity = 0
+        };
+        bool displaysProgress = false;
+        pin.Shown += (_, _) =>
+        {
+            var status = pin.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<StatusLabel>().Single();
+            displaysProgress = status.Text == HostText.Get("ConnectingLocalSunshine")
+                && pin.AcceptButton is Button { Enabled: false };
+            pin.Close();
+        };
+        pin.ShowDialog();
+        if (!opening || !displaysProgress)
+            throw new Exception("PIN window did not show progress while the Sunshine request was pending");
     }
 
     private static void VerifyDuplicateLaunchRestoresWindow()
