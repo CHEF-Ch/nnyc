@@ -5,6 +5,14 @@ internal static class HostFeatureTests
 {
     internal static async Task RunAsync()
     {
+        if (FirewallAccess.NormalizePeers("172.19.56.46/255.255.255.255\r\n172.26.28.63/255.255.0.0,172.19.56.46") !=
+            "172.19.56.46,172.26.0.0/16" || FirewallAccess.NormalizePeers("fd00::42/64") != "fd00::/64")
+            throw new Exception("Firewall scopes were not normalized consistently with Windows readback.");
+        foreach (string invalid in new[] { "", "Any", "LocalSubnet", "0.0.0.0/0", "::/0", "172.26.28.63/255.0.255.0", "Name=Other" })
+            await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.NormalizePeers(invalid)));
+        await MustFail<ArgumentException>(() => Task.FromResult(FirewallAccess.NormalizePeers("fd00::42",
+            System.Net.Sockets.AddressFamily.InterNetwork)));
+
         var virtualTarget = Guid.NewGuid();
         var profile = PrivacyDisplayProfile.Build(virtualTarget, new HashSet<Guid> { virtualTarget });
         if (profile["output_name"] != virtualTarget.ToString("B") ||
@@ -38,7 +46,7 @@ internal static class HostFeatureTests
             foreach (FileInfo file in directory.GetFiles()) file.Delete();
             directory.Delete();
         }
-        Console.WriteLine("PASS verified virtual display policy and bounded transfer inbox with rollback on failure.");
+        Console.WriteLine("PASS scoped firewall inputs, verified virtual display policy and bounded transfer inbox with rollback on failure.");
     }
 
     private static async Task MustFail<T>(Func<Task> action) where T : Exception

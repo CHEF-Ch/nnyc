@@ -19,19 +19,38 @@ internal static class Program
             return 0;
         }
 
-        if (args is ["--setup-service", var sid, var network])
+        if (args is ["--setup-service", var sid, var firewall])
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
             if (!SetupInstall.BundlePresent || identity.User?.Value != sid ||
-                network is not ("private-lan" or "no-firewall"))
+                firewall != "no-firewall" && !Path.IsPathFullyQualified(firewall))
                 return 5;
-            try { return SetupInstall.RunMsiAsync(network == "private-lan").GetAwaiter().GetResult(); }
+            string? helper = firewall == "no-firewall" ? null : firewall;
+            try { return SetupInstall.RunMsiAsync(helper).GetAwaiter().GetResult(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
                 or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException
                 or System.Runtime.InteropServices.COMException or OperationCanceledException)
             {
                 return 1603;
             }
+        }
+
+        if (args is ["--repair-firewall", var account, var mode, var local, var peers])
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            string? helper = Environment.ProcessPath;
+            if (identity.User?.Value != account || helper == null || mode is not ("private-lan" or "peers")) return 5;
+            try
+            {
+                if (mode == "private-lan") FirewallAccess.ApplyPrivateLan(helper);
+                else if (IPAddress.TryParse(local, out IPAddress? localAddress)) FirewallAccess.ApplyPeers(helper, localAddress, peers);
+                else return 87;
+                return 0;
+            }
+            catch (ArgumentException) { return 87; }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or
+                IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            { return error.HResult; }
         }
 
         if (args is ["--verify-bundle"]) return SetupInstall.VerifyBundle() && DesktopEngine.VerifyBundle() ? 0 : 3;
@@ -132,7 +151,13 @@ internal sealed class HostWindow : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         var tools = new Button { Text = HostText.Get("ToolsButtonPaused"), AutoSize = true };
-        actions.Controls.AddRange([copy, manualPairing, forget, tools]);
+        var firewall = new Button { Text = HostText.Get("FirewallTitle"), AutoSize = true };
+        firewall.Click += (_, _) =>
+        {
+            using var dialog = new FirewallWindow((addresses.SelectedItem as AddressOption)?.Address);
+            dialog.ShowDialog(this);
+        };
+        actions.Controls.AddRange([copy, manualPairing, forget, tools, firewall]);
         DeviceToolsWindow? toolWindow = null;
         DeviceToolsWindow? GetDeviceTools()
         {

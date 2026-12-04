@@ -34,11 +34,11 @@ internal static class SetupInstall
         }
     }
 
-    internal static async Task<int> RunMsiAsync(bool allowPrivateLan)
+    internal static async Task<int> RunMsiAsync(string? privateLanHelper)
     {
         // Only a setup that created a pending marker may prepare a certificate for an existing service.
         bool present = ServicePresent;
-        if (present && !NeedsCertificateExport()) return 0;
+        if (present && !NeedsCertificateExport() && privateLanHelper == null) return 0;
         if (!present && Process.GetProcessesByName("sunshine") is { Length: > 0 })
             throw new InvalidOperationException(HostText.Get("StandaloneSunshineFound"));
 
@@ -47,7 +47,8 @@ internal static class SetupInstall
             throw new UnauthorizedAccessException(HostText.Get("SunshineAdminRequired"));
         if (present)
         {
-            await ExportPublicCertificateAsync();
+            if (NeedsCertificateExport()) await ExportPublicCertificateAsync();
+            if (privateLanHelper != null) FirewallAccess.ApplyPrivateLan(privateLanHelper);
             return 0;
         }
 
@@ -92,8 +93,7 @@ internal static class SetupInstall
             if (installer.ExitCode == 0)
                 await ExportPublicCertificateAsync();
 
-            if (allowPrivateLan)
-                AddPrivateLanRules();
+            if (privateLanHelper != null) FirewallAccess.ApplyPrivateLan(privateLanHelper);
             return installer.ExitCode;
         }
         finally
@@ -118,33 +118,6 @@ internal static class SetupInstall
             {
                 await Task.Delay(500, timeout.Token);
             }
-        }
-    }
-
-    private static void AddPrivateLanRules()
-    {
-        string application = SunshinePairingApi.GetServiceApplicationPath();
-        var policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!;
-        var ruleType = Type.GetTypeFromProgID("HNetCfg.FWRule", throwOnError: true)!;
-        dynamic policy = Activator.CreateInstance(policyType)!;
-        foreach (var spec in new[] { (Name: "TCP", Protocol: 6, Ports: "47984,47989,48010"),
-                                      (Name: "UDP", Protocol: 17, Ports: "47998,47999,48000") })
-        {
-            string name = "nnyc Sunshine Private LAN " + spec.Name;
-            try { policy.Rules.Item(name); continue; }
-            catch (System.Runtime.InteropServices.COMException e) when ((uint)e.ErrorCode == 0x80070002) { }
-            dynamic rule = Activator.CreateInstance(ruleType)!;
-            rule.Name = name;
-            rule.Description = "nnyc installer: Sunshine streaming on private local subnets.";
-            rule.ApplicationName = application;
-            rule.Protocol = spec.Protocol;
-            rule.LocalPorts = spec.Ports;
-            rule.RemoteAddresses = "LocalSubnet";
-            rule.Direction = 1; // inbound
-            rule.Action = 1; // allow
-            rule.Profiles = 2; // private
-            rule.Enabled = true;
-            policy.Rules.Add(rule);
         }
     }
 
@@ -199,9 +172,9 @@ internal static class SetupInstall
     internal const int ElevationCancelled = 1223;
     internal const int MsiCancelled = 1602;
 
-    internal static async Task<int> EnsureServiceAsync(bool allowPrivateLan, Action? requestElevation = null)
+    internal static async Task<int> EnsureServiceAsync(string? privateLanHelper, Action? requestElevation = null)
     {
-        if (ServicePresent && !NeedsCertificateExport()) return 0;
+        if (ServicePresent && !NeedsCertificateExport() && privateLanHelper == null) return 0;
         using var user = WindowsIdentity.GetCurrent();
         var run = new ProcessStartInfo(Environment.ProcessPath ?? throw new IOException(HostText.Get("InstallerMissing")))
         {
@@ -209,7 +182,7 @@ internal static class SetupInstall
         };
         run.ArgumentList.Add("--setup-service");
         run.ArgumentList.Add(user.User?.Value ?? throw new IOException(HostText.Get("WindowsUserUnknown")));
-        run.ArgumentList.Add(allowPrivateLan ? "private-lan" : "no-firewall");
+        run.ArgumentList.Add(privateLanHelper ?? "no-firewall");
         requestElevation?.Invoke();
         try
         {

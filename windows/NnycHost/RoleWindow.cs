@@ -82,7 +82,7 @@ internal sealed class RoleWindow : Form
                 if (!SetupInstall.ServicePresent && MessageBox.Show(this, HostText.Get("InstallHostPrompt"), HostText.Get("EnableHost"),
                         MessageBoxButtons.OKCancel) != DialogResult.OK) return;
                 state.Text = HostText.Get("CheckingSunshineService");
-                int result = await SetupInstall.EnsureServiceAsync(false, () => {
+                int result = await SetupInstall.EnsureServiceAsync(SetupInstall.ServicePresent ? null : Environment.ProcessPath, () => {
                     state.Text = HostText.Get("SunshineServiceElevation");
                     Update();
                 });

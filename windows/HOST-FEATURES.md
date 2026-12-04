@@ -1,5 +1,9 @@
 # 被控端功能开发状态
 
+## 防火墙
+
+安装时启用「自动配置防火墙」，安装器会补齐同一专用子网的 Sunshine 和设备工具规则。已有 Sunshine 的机器可以用此选项修复规则。Windows 主机页的「防火墙」也可随时修复，无需卸载。校园公用网络或跨子网时，可在主机页先选择 Pad 访问的本机地址，再保存获准的控制端 IP 或网段。名单按本机地址保存，使用 Windows 管理员权限写入。校网禁止的连接仍受校网限制。
+
 ## 声音
 
 安卓设备可以单独保存「被控端声音」选项。重新连接时通过 Moonlight 已有的会话参数请求主机静音或两端播放。继续把声音送到控制端需要 Sunshine 可用的虚拟音频端点。当前主机暂未发现这样的端点。参考 [Sunshine 音视频配置](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2configuration.html#audiovideo)。

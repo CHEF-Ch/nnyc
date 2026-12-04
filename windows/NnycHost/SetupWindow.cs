@@ -9,7 +9,7 @@ internal sealed class SetupWindow : Form
     private readonly StatusLabel status = new();
     private readonly ProgressBar progress = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 12, Visible = false, AccessibleName = HostText.Get("SetupProgress") };
     private readonly CheckBox installHost = new() { AutoSize = true, Text = HostText.Get("InstallSunshine") };
-    private readonly CheckBox privateLan = new() { AutoSize = true, Text = HostText.Get("AllowPrivateLan") };
+    private readonly CheckBox privateLan = new() { AutoSize = true, Checked = true, Text = HostText.Get("AllowPrivateLan") };
     private readonly Button choose = new() { Text = HostText.Get("Browse"), AutoSize = true };
     private readonly Button action = new() { Text = HostText.Get("Install"), MinimumSize = new Size(110, 42), AutoSize = true };
     private readonly Button cancel = new() { Text = HostText.Get("Close"), MinimumSize = new Size(84, 42), AutoSize = true };
@@ -30,7 +30,6 @@ internal sealed class SetupWindow : Form
         bool existing = SetupInstall.ServicePresent;
         installHost.Checked = existing;
         installHost.Enabled = !existing;
-        privateLan.Visible = !existing;
         privateLan.Enabled = installHost.Checked;
         installHost.CheckedChanged += (_, _) => privateLan.Enabled = installHost.Checked;
         status.Text = existing ? HostText.Get("ExistingSunshine")
@@ -97,7 +96,8 @@ internal sealed class SetupWindow : Form
         {
             string destination = SetupInstall.ResolveInstallFolder(folder.Text.Trim());
             status.Text = installHost.Checked ? HostText.Get("PreparingSunshine") : HostText.Get("InstallingClient");
-            int code = installHost.Checked ? await SetupInstall.EnsureServiceAsync(privateLan.Checked, () => {
+            string? privateLanHelper = privateLan.Checked ? Path.Combine(destination, "nnyc-host.exe") : null;
+            int code = installHost.Checked ? await SetupInstall.EnsureServiceAsync(privateLanHelper, () => {
                 status.Text = HostText.Get("SunshineSetupElevation");
                 Update();
             }) : 0;
@@ -124,6 +124,7 @@ internal sealed class SetupWindow : Form
             status.Text = restartRequired ? HostText.Get("SetupRestartRequired")
                 : initialized ? HostText.Get("SetupWithLogin")
                 : installHost.Checked ? HostText.Get("SetupReady") : HostText.Get("SetupClientOnly");
+            if (installHost.Checked && privateLan.Checked) status.Text += "\r\n" + HostText.Get("FirewallReady");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException
             or HttpRequestException or OperationCanceledException or System.Security.Cryptography.CryptographicException

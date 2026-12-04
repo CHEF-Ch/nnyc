@@ -28,7 +28,7 @@
     <value>允许控制本机</value>
   </data>
   <data name="AllowPrivateLan" xml:space="preserve">
-    <value>允许同一专用网络上的设备连接</value>
+    <value>自动配置防火墙，允许同一专用子网连接</value>
   </data>
   <data name="Browse" xml:space="preserve">
     <value>浏览…</value>
@@ -627,4 +627,18 @@
   <data name="WritingApplication" xml:space="preserve">
     <value>正在写入 nnyc 程序和开始菜单快捷方式…</value>
   </data>
+  <data name="FirewallTitle" xml:space="preserve"><value>防火墙</value></data>
+  <data name="FirewallRepairLan" xml:space="preserve"><value>修复专用网络规则</value></data>
+  <data name="FirewallApprovePeers" xml:space="preserve"><value>保存允许的控制端地址</value></data>
+  <data name="FirewallLanHint" xml:space="preserve"><value>专用网络规则允许同一子网使用串流和设备工具。</value></data>
+  <data name="FirewallPeersHint" xml:space="preserve"><value>校园公用网络或跨子网连接，请填手机或 Pad 的 IP，或学校允许的来源网段。多个地址可换行输入。保存会更新这台主机地址的名单。</value></data>
+  <data name="FirewallLocalAddress" xml:space="preserve"><value>本机连接地址  {0}</value></data>
+  <data name="FirewallReadFailed" xml:space="preserve"><value>无法读取已有名单，可重新输入并保存。</value></data>
+  <data name="FirewallRepairing" xml:space="preserve"><value>正在配置规则，请确认 Windows 管理员授权。</value></data>
+  <data name="FirewallReady" xml:space="preserve"><value>已补齐串流和设备工具的规则。</value></data>
+  <data name="FirewallRepairFailed" xml:space="preserve"><value>无法启动防火墙配置。</value></data>
+  <data name="FirewallRepairCode" xml:space="preserve"><value>防火墙配置未完成。Windows 错误码 {0:X8}。</value></data>
+  <data name="FirewallInvalidPeers" xml:space="preserve"><value>请输入有效的控制端 IP 或网段。多个地址可换行输入。</value></data>
+  <data name="FirewallAddressUnavailable" xml:space="preserve"><value>连接地址已变化。请刷新主机地址并重试。</value></data>
+  <data name="FirewallAddressFamily" xml:space="preserve"><value>控制端地址须与选中的本机地址使用相同的 IP 版本。</value></data>
 </root>
