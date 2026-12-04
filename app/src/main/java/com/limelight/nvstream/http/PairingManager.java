@@ -182,6 +182,11 @@ public class PairingManager {
         return serverCert;
     }
     
+    public static boolean matchesHostFingerprint(X509Certificate cert, String fingerprint) throws GeneralSecurityException {
+        if (cert == null || fingerprint == null) return false;
+        return MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()), hexToBytes(fingerprint));
+    }
+
     public PairState pair(String serverInfo, String pin) throws IOException, XmlPullParserException {
         return pair(serverInfo, pin, "roth", null);
     }
@@ -227,8 +232,7 @@ public class PairingManager {
 
         if (qrFingerprint != null) {
             try {
-                byte[] fingerprint = MessageDigest.getInstance("SHA-256").digest(serverCert.getEncoded());
-                if (!MessageDigest.isEqual(fingerprint, hexToBytes(qrFingerprint))) {
+                if (!matchesHostFingerprint(serverCert, qrFingerprint)) {
                     throw new IOException("The host certificate differs from the pairing QR code.");
                 }
             } catch (GeneralSecurityException e) {

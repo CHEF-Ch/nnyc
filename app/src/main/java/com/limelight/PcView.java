@@ -3,6 +3,8 @@ package com.limelight;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.UnknownHostException;
+import java.security.GeneralSecurityException;
+import java.security.cert.X509Certificate;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
@@ -694,6 +696,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 NvHTTP httpConn;
                 String message;
                 boolean success = false;
+                X509Certificate confirmedCert = null;
                 try {
                     // Stop updates and wait while pairing
                     stopComputerUpdates(true);
@@ -703,6 +706,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             PlatformBinding.getCryptoProvider(PcView.this));
                     if (httpConn.getPairState() == PairState.PAIRED) {
                         // Don't display any toast, but open the app list
+                        confirmedCert = computer.serverCert;
                         message = null;
                         success = true;
                     }
@@ -747,6 +751,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             // Pin this certificate for later HTTPS use
                             ComputerDetails paired = binder.getComputer(computer.uuid);
                             if (paired != null) paired.serverCert = pm.getPairedCert();
+                            confirmedCert = pm.getPairedCert();
 
                             // Invalidate reachability information after pairing to force
                             // a refresh before reading pair state again
@@ -769,6 +774,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
                 final String toastMessage = message;
                 final boolean toastSuccess = success;
+                final ComputerDetails.AddressTuple backup = pairingFallback(code, confirmedCert);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -790,6 +796,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                         }
 
                         if (toastSuccess && code != null) {
+                            if (backup != null) HostFallbackAddress.save(PcView.this, computer.uuid, backup);
                             openDesktopAfterPairing = computer.uuid;
                             startComputerUpdates();
                         }
@@ -803,6 +810,18 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 });
             }
         }).start();
+    }
+
+    private static ComputerDetails.AddressTuple pairingFallback(AssistedPairingCode code, X509Certificate certificate) {
+        if (code == null || code.fallbackAddress == null) return null;
+        try {
+            if (PairingManager.matchesHostFingerprint(certificate, code.hostFingerprint)) {
+                return HostFallbackAddress.parse(code.fallbackAddress);
+            }
+        } catch (GeneralSecurityException e) {
+            LimeLog.warning("Could not verify the EasyTier backup address certificate");
+        }
+        return null;
     }
 
     private void doWakeOnLan(final ComputerDetails computer) {
