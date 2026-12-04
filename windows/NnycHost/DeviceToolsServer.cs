@@ -12,6 +12,7 @@ namespace NnycHost;
 internal sealed class DeviceToolsServer : IDisposable
 {
     internal const int DefaultPort = 48091;
+    internal const int ListingPageSize = 40;
     private const int MaxHeader = 64 * 1024;
     private readonly TcpListener listener;
     private readonly X509Certificate2 certificate;
@@ -23,7 +24,9 @@ internal sealed class DeviceToolsServer : IDisposable
     private readonly Func<X509Certificate, bool> isPairedClient;
     private bool disposed;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private sealed record Request(string? Operation, string? Name, long Size, string? Sha256, string? Session);
+    private sealed record Request(string? Operation, string? Name, long Size, string? Sha256, string? Session,
+        int? Offset, string? Directory);
+    private sealed record Entry(string Name, string Kind, long Size);
 
     internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
@@ -80,7 +83,8 @@ internal sealed class DeviceToolsServer : IDisposable
                 try
                 {
                     Request request = await ReadRequestAsync(stream, token);
-                    if (request.Operation is "upload" or "download" or "privacy-upload") deadline.CancelAfter(TimeSpan.FromMinutes(8));
+                    if (request.Operation is "upload" or "download" or "download-nested" or "privacy-upload")
+                        deadline.CancelAfter(TimeSpan.FromMinutes(8));
                     await ExecuteAsync(stream, request, token);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or
@@ -138,18 +142,22 @@ internal sealed class DeviceToolsServer : IDisposable
             return;
         }
 
-        var directory = new DirectoryInfo(folder);
-        if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException(HostText.Get("ShareFolderUnavailable"));
+        DirectoryInfo directory = ShareRoot();
         if (request.Operation == "list")
         {
-            var files = directory.EnumerateFiles().Where(IsShareable).Take(120)
-                .Select(file => new { name = file.Name, size = file.Length }).ToArray();
-            await WriteAsync(stream, new { ok = true, files }, token);
+            if (request.Offset.HasValue || !string.IsNullOrEmpty(request.Directory))
+                await WriteListingAsync(stream, request, token);
+            else
+            {
+                // Old clients ask for the root without paging and expect only files.
+                var files = directory.EnumerateFiles().Where(IsShareable).Take(120)
+                    .Select(file => new { name = file.Name, size = file.Length }).ToArray();
+                await WriteAsync(stream, new { ok = true, files }, token);
+            }
             return;
         }
 
-        if (request.Operation is not ("upload" or "download") || request.Name == null)
+        if (request.Operation is not ("upload" or "download" or "download-nested") || request.Name == null)
             throw new InvalidDataException(HostText.Get("UnknownToolOperation"));
         TransferInbox.ValidateName(request.Name);
         if (request.Operation == "upload")
@@ -162,19 +170,61 @@ internal sealed class DeviceToolsServer : IDisposable
             await WriteAsync(stream, new { ok = true }, token);
             await TransferInbox.ReceiveAsync(folder, request.Name, request.Size, hash, stream, token, requireEndOfStream: false);
             await WriteAsync(stream, new { ok = true }, token);
+            return;
         }
-        else
+
+        SharedPath? nested = null;
+        string path = Path.Combine(folder, request.Name);
+        if (request.Operation == "download-nested")
         {
-            var file = new FileInfo(Path.Combine(folder, request.Name));
-            if (!file.Exists || !IsShareable(file)) throw new InvalidDataException(HostText.Get("FileNotDownloadable"));
-            await using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read,
-                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (input.Length > TransferInbox.MaxFileBytes) throw new InvalidDataException(HostText.Get("FileTooLarge"));
-            byte[] hash = await SHA256.HashDataAsync(input, token);
-            input.Position = 0;
-            await WriteAsync(stream, new { ok = true, size = input.Length, sha256 = Convert.ToHexString(hash) }, token);
-            await input.CopyToAsync(stream, token);
+            if (string.IsNullOrEmpty(request.Directory))
+                throw new InvalidDataException(HostText.Get("InvalidSharePath"));
+            nested = SharedPath.Resolve(folder, request.Directory);
+            path = Path.Combine(nested.FullPath, request.Name);
         }
+        var file = new FileInfo(path);
+        if (!file.Exists || !IsShareable(file)) throw new InvalidDataException(HostText.Get("FileNotDownloadable"));
+        await using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read,
+            65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        nested?.Revalidate();
+        if (input.Length > TransferInbox.MaxFileBytes) throw new InvalidDataException(HostText.Get("FileTooLarge"));
+        byte[] fileHash = await SHA256.HashDataAsync(input, token);
+        input.Position = 0;
+        await WriteAsync(stream, new { ok = true, size = input.Length, sha256 = Convert.ToHexString(fileHash) }, token);
+        await input.CopyToAsync(stream, token);
+    }
+
+    private async Task WriteListingAsync(SslStream stream, Request request, CancellationToken token)
+    {
+        int offset = request.Offset ?? 0;
+        if (offset < 0) throw new InvalidDataException(HostText.Get("InvalidSharePath"));
+        SharedPath target = SharedPath.Resolve(folder, request.Directory);
+        Entry[] all = ListEntries(target);
+        Entry[] entries = all.Skip(offset).Take(ListingPageSize).ToArray();
+        int next = offset + entries.Length < all.Length ? offset + entries.Length : -1;
+        await WriteAsync(stream, new { ok = true, entries, nextOffset = next < 0 ? (int?)null : next }, token);
+    }
+
+    private static Entry[] ListEntries(SharedPath target)
+    {
+        var location = new DirectoryInfo(target.FullPath);
+        var directories = location.EnumerateDirectories()
+            .Where(IsShareableDirectory)
+            .OrderBy(item => item.Name, StringComparer.Ordinal)
+            .Select(item => new Entry(item.Name, "directory", 0));
+        var files = location.EnumerateFiles()
+            .Where(IsShareable)
+            .OrderBy(item => item.Name, StringComparer.Ordinal)
+            .Select(item => new Entry(item.Name, "file", item.Length));
+        return directories.Concat(files).ToArray();
+    }
+
+    private DirectoryInfo ShareRoot()
+    {
+        var directory = new DirectoryInfo(folder);
+        if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException(HostText.Get("ShareFolderUnavailable"));
+        return directory;
     }
 
     private static bool IsShareable(FileInfo file)
@@ -182,6 +232,16 @@ internal sealed class DeviceToolsServer : IDisposable
         if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) != 0 ||
             file.Length > TransferInbox.MaxFileBytes) return false;
         try { TransferInbox.ValidateName(file.Name); return true; }
+        catch (InvalidDataException) { return false; }
+    }
+
+    private static bool IsShareableDirectory(DirectoryInfo directory) => directory.Exists &&
+        (directory.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) == 0 &&
+        IsBrowsableName(directory.Name);
+
+    private static bool IsBrowsableName(string name)
+    {
+        try { TransferInbox.ValidateName(name); return true; }
         catch (InvalidDataException) { return false; }
     }
 

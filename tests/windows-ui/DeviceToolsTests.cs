@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -105,6 +106,7 @@ internal static class DeviceToolsTests
                 await connection.ReadExactlyAsync(received, deadline.Token);
                 Check(payload.SequenceEqual(received), "payload round-trip");
             }
+            await CheckNestedShareAsync(folder, share, target, port, pin, clientCertificate);
             try
             {
                 _ = await RequestAsync(port, new string('A', 64), clientCertificate, new { operation = "status" });
@@ -116,7 +118,75 @@ internal static class DeviceToolsTests
         {
             folder.Delete(recursive: true);
         }
-        Console.WriteLine("PASS Sunshine pairing reuse, disabled/missing/unpaired client rejection, upload/download, host pinning, privacy dispatch and previews.");
+        Console.WriteLine("PASS Sunshine pairing reuse, disabled/missing/unpaired client rejection, upload/download, multi-level browsing, host pinning, privacy dispatch and previews.");
+    }
+
+    private static async Task CheckNestedShareAsync(DirectoryInfo fixture, string share, string fileName,
+        int port, string pin, X509Certificate2 certificate)
+    {
+        const string projects = "项目";
+        const string nested = "项目/资料";
+        string directory = Directory.CreateDirectory(Path.Combine(share, projects, "资料")).FullName;
+        Directory.CreateDirectory(Path.Combine(share, projects, "空文件夹"));
+        byte[] contents = [5, 8, 13];
+        File.WriteAllBytes(Path.Combine(directory, fileName), contents);
+        for (int index = 0; index < DeviceToolsServer.ListingPageSize + 1; index++)
+            File.WriteAllText(Path.Combine(directory, $"page-{index:D2}.txt"), index.ToString());
+        async Task<JsonElement> Request(object request) => await RequestAsync(port, pin, certificate, request);
+        Task<JsonElement> List(string? path, int offset = 0) => Request(new { operation = "list", directory = path, offset });
+
+        var legacy = await Request(new { operation = "list" });
+        Check(legacy.GetProperty("files").EnumerateArray().Single().GetProperty("name").GetString() == fileName,
+            "legacy listing only shows root files");
+        var root = await List(null);
+        Check(root.GetProperty("entries")[0].GetProperty("name").GetString() == projects &&
+            root.GetProperty("entries")[0].GetProperty("kind").GetString() == "directory", "root folders appear before files");
+        var subfolders = await List(projects);
+        Check(subfolders.GetProperty("entries").GetArrayLength() == 2 &&
+            (await List("项目/空文件夹")).GetProperty("entries").GetArrayLength() == 0, "subfolders and empty folders");
+        var first = await List(nested);
+        int nextOffset = first.GetProperty("nextOffset").GetInt32();
+        var last = await List(nested, nextOffset);
+        Check(nextOffset == DeviceToolsServer.ListingPageSize &&
+            last.GetProperty("nextOffset").ValueKind == JsonValueKind.Null &&
+            last.GetProperty("entries").EnumerateArray().Any(entry => entry.GetProperty("name").GetString() == fileName),
+            "a later page includes the UTF-8 nested file");
+
+        using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
+        using (var connection = await ConnectAsync(port, pin, certificate, deadline.Token))
+        {
+            await WriteAsync(connection, new { operation = "download-nested", directory = nested, name = fileName }, deadline.Token);
+            var reply = await ReadAsync(connection, deadline.Token);
+            Check(IsOk(reply) && reply.GetProperty("sha256").GetString() == Convert.ToHexString(SHA256.HashData(contents)),
+                "nested download reports the hash of the file at the selected location");
+            byte[] received = new byte[reply.GetProperty("size").GetInt32()];
+            await connection.ReadExactlyAsync(received, deadline.Token);
+            Check(contents.SequenceEqual(received), "nested download returns the selected file instead of its root namesake");
+        }
+
+        string outside = fixture.CreateSubdirectory("outside-share").FullName;
+        File.WriteAllBytes(Path.Combine(outside, fileName), contents);
+        string junction = Path.Combine(share, "linked-folder");
+        using var create = Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            Arguments = $"/d /c mklink /j \"{junction}\" \"{outside}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true
+        }) ?? throw new Exception("Cannot start junction fixture");
+        await create.WaitForExitAsync();
+        Check(create.ExitCode == 0, "create temporary junction");
+        try
+        {
+            Check((await List(null)).GetProperty("entries").GetArrayLength() == 2 &&
+                !IsOk(await List("linked-folder")) &&
+                !IsOk(await Request(new { operation = "download-nested", directory = "linked-folder", name = fileName })),
+                "junction excluded from listing and nested download");
+            Check(!IsOk(await List("项目/../outside-share")) &&
+                !IsOk(await List(nested, -1)), "out-of-scope folder and invalid page rejected");
+        }
+        finally { Directory.Delete(junction); }
     }
 
     private static X509Certificate2 CreateCertificate(string name)

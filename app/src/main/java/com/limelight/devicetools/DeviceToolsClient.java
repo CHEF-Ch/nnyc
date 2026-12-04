@@ -6,6 +6,7 @@ import com.limelight.R;
 
 import com.limelight.binding.crypto.AndroidCryptoProvider;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,6 +38,32 @@ public final class DeviceToolsClient implements AutoCloseable {
         HostRejected(String message) { super(message); }
     }
 
+    static final class ListingUnsupported extends IOException {
+        ListingUnsupported() { super("This host cannot list folders."); }
+    }
+
+    static final class Entry {
+        final String name;
+        final boolean directory;
+        final long size;
+
+        Entry(String name, boolean directory, long size) {
+            this.name = name;
+            this.directory = directory;
+            this.size = size;
+        }
+    }
+
+    static final class Listing {
+        final Entry[] entries;
+        final int nextOffset;
+
+        Listing(Entry[] entries, int nextOffset) {
+            this.entries = entries;
+            this.nextOffset = nextOffset;
+        }
+    }
+
     public static String describeFailure(Context context, Exception problem) {
         if (problem instanceof HostRejected) {
             return context.getString(R.string.nnyc_tools_failed, problem.getMessage());
@@ -47,6 +74,9 @@ public final class DeviceToolsClient implements AutoCloseable {
         }
         if (problem instanceof SSLHandshakeException || problem instanceof GeneralSecurityException) {
             return context.getString(R.string.nnyc_tools_verify_pairing);
+        }
+        if (problem instanceof ListingUnsupported) {
+            return context.getString(R.string.nnyc_tools_update_host);
         }
         if (problem instanceof FileNotFoundException || problem instanceof SecurityException) {
             return context.getString(R.string.nnyc_tools_file_access);
@@ -127,9 +157,60 @@ public final class DeviceToolsClient implements AutoCloseable {
         }
     }
 
-    void download(String name, File staged) throws Exception {
+    Listing list(String directory, int offset) throws Exception {
+        if (offset < 0) throw new IOException("Invalid page offset.");
+        JSONObject header = request("list").put("offset", offset);
+        if (!directory.isEmpty()) header.put("directory", directory);
+        JSONObject reply;
         try (SSLSocket socket = connect()) {
-            writeFrame(new DataOutputStream(socket.getOutputStream()), request("download").put("name", name));
+            writeFrame(new DataOutputStream(socket.getOutputStream()), header);
+            reply = readFrame(new DataInputStream(socket.getInputStream()));
+        }
+        if (reply.has("entries")) {
+            JSONArray items = reply.getJSONArray("entries");
+            Entry[] entries = new Entry[items.length()];
+            for (int i = 0; i < entries.length; i++) {
+                JSONObject item = items.getJSONObject(i);
+                String name = item.getString("name");
+                if (name.isEmpty() || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0)
+                    throw new IOException("Invalid shared entry name.");
+                String kind = item.getString("kind");
+                boolean isDirectory = "directory".equals(kind);
+                if (!isDirectory && !"file".equals(kind)) throw new IOException("Unknown shared entry kind.");
+                entries[i] = new Entry(name, isDirectory, isDirectory ? 0 : item.getLong("size"));
+            }
+            int next = reply.has("nextOffset") && !reply.isNull("nextOffset")
+                    ? reply.getInt("nextOffset") : -1;
+            if (next >= 0 && next <= offset) throw new IOException("Invalid next page offset.");
+            return new Listing(entries, next);
+        }
+        // Older Windows hosts only understand a root listing and answer with "files".
+        if (directory.isEmpty() && offset == 0 && reply.has("files")) {
+            JSONArray items = reply.getJSONArray("files");
+            Entry[] entries = new Entry[items.length()];
+            for (int i = 0; i < entries.length; i++) {
+                JSONObject item = items.getJSONObject(i);
+                entries[i] = new Entry(item.getString("name"), false, item.getLong("size"));
+            }
+            return new Listing(entries, -1);
+        }
+        throw new ListingUnsupported();
+    }
+
+    void download(String name, File staged) throws Exception {
+        download("download", null, name, staged);
+    }
+
+    void downloadNested(String directory, String name, File staged) throws Exception {
+        if (directory == null || directory.isEmpty()) throw new IOException("Missing shared folder.");
+        download("download-nested", directory, name, staged);
+    }
+
+    private void download(String operation, String directory, String name, File staged) throws Exception {
+        try (SSLSocket socket = connect()) {
+            JSONObject header = request(operation).put("name", name);
+            if (directory != null) header.put("directory", directory);
+            writeFrame(new DataOutputStream(socket.getOutputStream()), header);
             var in = new DataInputStream(socket.getInputStream());
             JSONObject info = readFrame(in);
             long remaining = info.getLong("size");

@@ -51,4 +51,12 @@
     <string name="nnyc_privacy_image_hint">PNG or JPEG · up to 16 MiB</string>
     <string name="nnyc_privacy_loading">Connecting to the PC…</string>
     <string name="nnyc_privacy_host_unreachable">Can’t reach Device tools. Open nnyc in host mode on the PC and check that the firewall allows this device.</string>
+    <string name="nnyc_transfer_folder_entry">%1$s · Folder</string>
+    <string name="nnyc_transfer_parent">Up one folder</string>
+    <string name="nnyc_transfer_previous_page">Previous page</string>
+    <string name="nnyc_transfer_next_page">More files</string>
+    <string name="nnyc_tools_root_path">Shared folder</string>
+    <string name="nnyc_tools_empty_folder">This folder has no files or subfolders.</string>
+    <string name="nnyc_tools_update_host">This PC needs a newer nnyc to browse folders. Update nnyc on the PC and try again.</string>
+    <string name="nnyc_tools_browse_close">Close</string>
 </resources>
