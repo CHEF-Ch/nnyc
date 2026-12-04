@@ -100,6 +100,7 @@ public class UiHelper {
 
     public static void applyStatusBarPadding(View view) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            int contentBottom = view.getPaddingBottom();
             // This applies the padding that we omitted in notifyNewRootView() on Q
             view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
@@ -107,7 +108,8 @@ public class UiHelper {
                     view.setPadding(view.getPaddingLeft(),
                             view.getPaddingTop(),
                             view.getPaddingRight(),
-                            windowInsets.getTappableElementInsets().bottom);
+                            contentBottom + Math.max(windowInsets.getTappableElementInsets().bottom,
+                                    windowInsets.getMandatorySystemGestureInsets().bottom));
                     return windowInsets;
                 }
             });
@@ -151,9 +153,10 @@ public class UiHelper {
                 public WindowInsets onApplyWindowInsets(View view, WindowInsets windowInsets) {
                     // Use the tappable insets so we can draw under the status bar in gesture mode
                     Insets tappableInsets = windowInsets.getTappableElementInsets();
-                    view.setPadding(tappableInsets.left,
-                            tappableInsets.top,
-                            tappableInsets.right,
+                    var cutout = windowInsets.getDisplayCutout();
+                    view.setPadding(cutout == null ? tappableInsets.left : Math.max(tappableInsets.left, cutout.getSafeInsetLeft()),
+                            cutout == null ? tappableInsets.top : Math.max(tappableInsets.top, cutout.getSafeInsetTop()),
+                            cutout == null ? tappableInsets.right : Math.max(tappableInsets.right, cutout.getSafeInsetRight()),
                             0);
 
                     // Show a translucent navigation bar if we can't tap there

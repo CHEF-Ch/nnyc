@@ -1724,7 +1724,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(parent);
         if (insets != null) {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout()
-                    | WindowInsetsCompat.Type.mandatorySystemGestures());
+                    | WindowInsetsCompat.Type.mandatorySystemGestures() | WindowInsetsCompat.Type.systemBars());
             int[] origin = new int[2];
             parent.getLocationInWindow(origin);
             View decor = getWindow().getDecorView();
@@ -1768,7 +1768,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         ((TextView) panel.findViewById(R.id.nnyc_session_format)).setText(getString(
                 R.string.nnyc_session_profile, prefConfig.width, prefConfig.height, prefConfig.fps, prefConfig.bitrate / 1000));
-        SessionPanel sessionPanel = new SessionPanel(parent, panel, left, top, width, maxHeight, bounds.left + margin);
+        SessionPanel sessionPanel = new SessionPanel(parent, panel, left, top, width, maxHeight,
+                bounds.left + margin, bounds.right - margin);
         PopupWindow popup = sessionPanel.window;
         configureSessionPages(panel, sessionPanel);
         popup.setOnDismissListener(() -> {

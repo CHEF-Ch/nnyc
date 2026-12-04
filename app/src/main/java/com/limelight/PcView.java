@@ -259,7 +259,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         var resources = getResources();
         Configuration config = resources.getConfiguration();
         wideHome = config.screenWidthDp >= 840 && config.screenHeightDp >= 480;
-        int gutter = resources.getDimensionPixelSize(R.dimen.nnyc_home_gutter);
+        boolean compactWidth = config.screenWidthDp <= 400;
+        int gutter = compactWidth ? homeDp(12) : resources.getDimensionPixelSize(R.dimen.nnyc_home_gutter);
         View home = findViewById(R.id.nnyc_home_root);
         home.setPaddingRelative(gutter, home.getPaddingTop(), gutter, home.getPaddingBottom());
 
@@ -283,12 +284,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         devices.setPaddingRelative(panePadding, panePadding, panePadding, 0);
 
         View card = findViewById(R.id.nnyc_recent_host);
-        int featurePadding = homeDp(wideHome ? 24 : 14);
+        int featurePadding = homeDp(wideHome ? 24 : compactWidth ? 12 : 14);
         card.setPadding(featurePadding, featurePadding, featurePadding, featurePadding);
         View mascot = findViewById(R.id.nnyc_feature_mascot);
         ViewGroup.LayoutParams mascotSize = mascot.getLayoutParams();
-        mascotSize.width = mascotSize.height = homeDp(wideHome ? 134 : 87);
+        mascotSize.width = mascotSize.height = homeDp(wideHome ? 134 : compactWidth ? 52 : 76);
         mascot.setLayoutParams(mascotSize);
+        mascot.setScaleX(compactWidth ? 1.25f : 1.7f);
+        mascot.setScaleY(compactWidth ? 1.25f : 1.7f);
         updateLayoutWidth(findViewById(R.id.nnyc_recent_connect), wideHome ? homeDp(236) : match);
 
         pcGridAdapter.setTabletList(wideHome);
@@ -301,7 +304,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
     private void updateDeviceGridSize() {
         if (deviceGrid == null) return;
-        deviceGrid.setNumColumns(wideHome ? 1 : GridView.AUTO_FIT);
+        deviceGrid.setNumColumns(wideHome || getResources().getConfiguration().screenWidthDp < 560 ? 1 : GridView.AUTO_FIT);
         deviceGrid.setColumnWidth(wideHome ? 1 : getResources().getDimensionPixelSize(R.dimen.nnyc_card_width));
     }
 
@@ -357,7 +360,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         pcGridAdapter.setSelectedTabletDevice(wideHome && featured != null ? featured.details.uuid : null);
         boolean ready = isReady(featured);
         boolean paired = featured != null && featured.details.pairState == PairState.PAIRED;
-        findViewById(R.id.nnyc_tablet_actions).setVisibility(wideHome && paired ? View.VISIBLE : View.GONE);
+        boolean showActions = paired && (wideHome || featureOnly && getResources().getConfiguration().screenHeightDp >= 520);
+        findViewById(R.id.nnyc_tablet_actions).setVisibility(showActions ? View.VISIBLE : View.GONE);
         View home = findViewById(R.id.nnyc_home_root);
         int insets = home.getPaddingStart() + home.getPaddingEnd();
         int availableWidth = homeDp(getResources().getConfiguration().screenWidthDp) - insets;
@@ -381,7 +385,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         connect.setText(ready ? R.string.nnyc_open_desktop : R.string.nnyc_pair_device);
         connect.setVisibility(ready || (wideHome && featured.details.state == ComputerDetails.State.ONLINE)
                 ? View.VISIBLE : View.GONE);
-        if (wideHome && paired) {
+        if (showActions) {
             ((TextView) findViewById(R.id.nnyc_tablet_quality_status)).setText(getString(
                     R.string.nnyc_device_quality, HostStreamPreset.selectedName(this, featured.details.uuid)));
             findViewById(R.id.nnyc_tablet_apps).setEnabled(ready);
