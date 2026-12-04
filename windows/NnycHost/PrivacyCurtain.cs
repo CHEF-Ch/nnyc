@@ -16,6 +16,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
     private bool lockPending;
     private DateTimeOffset retryLockAfter;
     private Bitmap? picture;
+    private PrivacyCursor? cursor;
     private static readonly TimeSpan StreamTimeout = TimeSpan.FromSeconds(60);
 
     internal bool CanObserveLock { get; set; }
@@ -114,6 +115,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
                 curtain.ShowCover();
             }
             if (windows.Count == 0) throw new InvalidOperationException(HostText.Get("NoDisplayOutput"));
+            cursor = PrivacyCursor.TryHide(windows.Select(window => window.Handle).ToArray());
         }
         catch
         {
@@ -163,6 +165,8 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
     public void Dispose()
     {
         revision++;
+        cursor?.Dispose();
+        cursor = null;
         foreach (CurtainWindow window in windows) window.Dispose();
         windows.Clear();
         picture?.Dispose();

@@ -18,6 +18,8 @@ Pad 的设备菜单提供「屏保图库」，可添加 PNG 或 JPEG 图片，�
 
 屏保覆盖 Windows 当前显示区域，并通过 Windows API 从支持该功能的捕获中排除。系统级安全桌面及其他置顶程序可能影响覆盖效果。[Windows 捕获排除 API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
+屏保开启时隐藏本机的 Windows 系统指针。串流画面用屏保下方的穿透图层显示当前指针，屏保撤下时恢复系统指针。主机异常退出时，随屏保启动的恢复进程会尝试恢复指针。
+
 完整物理熄屏仍需单独验证虚拟输出拓扑。配置生成逻辑只接受已验证的虚拟显示目标，并保留全员断开后的恢复选项。参考 [Sunshine 显示配置](https://docs.lizardbyte.dev/projects/sunshine/v2026.914.233613/md_docs_2configuration.html#dd_configuration_option)。
 
 ## 文件传输

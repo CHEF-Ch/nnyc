@@ -10,6 +10,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is [PrivacyCursor.RecoveryArgument]) return PrivacyCursor.RecoverOnParentExit();
+
         if (args.Length == 3 && args[0] == "--export-qr" &&
             IPAddress.TryParse(args[1], out IPAddress? address))
         {
