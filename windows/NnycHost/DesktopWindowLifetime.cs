@@ -6,7 +6,13 @@ namespace NnycHost;
 
 internal static class DesktopWindowLifetime
 {
-    internal static int Run(string mode, Func<Form> create)
+    internal static int Run(string mode, Func<Form> create) =>
+        Lifetime(mode, create, Application.Run);
+
+    internal static void ShowDialog(string mode, IWin32Window? owner, Func<Form> create) =>
+        Lifetime(mode, create, window => window.ShowDialog(owner));
+
+    private static int Lifetime(string mode, Func<Form> create, Action<Form> show)
     {
         using var identity = WindowsIdentity.GetCurrent();
         string scope = $@"Local\nnyc-{mode}-{identity.User?.Value}";
@@ -28,7 +34,7 @@ internal static class DesktopWindowLifetime
                     try { window.BeginInvoke(() => BringBack(window)); }
                     catch (InvalidOperationException) { }
                 }, null, Timeout.Infinite, executeOnlyOnce: false);
-            try { Application.Run(window); }
+            try { show(window); }
             finally { registration?.Unregister(null); }
         }
         finally { mutex.ReleaseMutex(); }

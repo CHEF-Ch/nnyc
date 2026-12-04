@@ -96,8 +96,7 @@ internal sealed class RoleWindow : Form
                 state.Text = HostText.Get("CheckingSunshineLogin");
                 var login = await SetupInstall.FinishFirstLoginAsync();
                 if (IsDisposed) return;
-                using var window = new HostWindow(login == FirstLoginOutcome.ExistingLogin);
-                window.ShowDialog(this);
+                DesktopWindowLifetime.ShowDialog("host", this, () => new HostWindow(login == FirstLoginOutcome.ExistingLogin));
                 state.Text = ready;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception

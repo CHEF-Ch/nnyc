@@ -110,7 +110,12 @@ internal static class Program
         string mode = $"ui-test-{Guid.NewGuid():N}";
         TimeSpan timeout = TimeSpan.FromSeconds(5);
         var ready = new TaskCompletionSource<Form>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restored = new[]
+        {
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        int restores = 0;
         var thread = new Thread(() =>
         {
             try
@@ -123,14 +128,16 @@ internal static class Program
                         window.WindowState = FormWindowState.Minimized;
                         window.Resize += (_, _) =>
                         {
-                            if (window.WindowState == FormWindowState.Normal) restored.TrySetResult();
+                            if (window.WindowState != FormWindowState.Normal) return;
+                            int index = Interlocked.Increment(ref restores) - 1;
+                            if (index < restored.Length) restored[index].TrySetResult();
                         };
                         ready.SetResult(window);
                     };
                     return window;
                 });
             }
-            catch (Exception e) { ready.TrySetException(e); restored.TrySetException(e); }
+            catch (Exception e) { ready.TrySetException(e); foreach (var signal in restored) signal.TrySetException(e); }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -139,9 +146,24 @@ internal static class Program
         try
         {
             DesktopWindowLifetime.Run(mode, () => throw new Exception("A duplicate launch opened a second window"));
-            restored.Task.WaitAsync(timeout).GetAwaiter().GetResult();
+            restored[0].Task.WaitAsync(timeout).GetAwaiter().GetResult();
+            Minimized(original).WaitAsync(timeout).GetAwaiter().GetResult();
+            DesktopWindowLifetime.ShowDialog(mode, null,
+                () => throw new Exception("A duplicate modal host opened a second window"));
+            restored[1].Task.WaitAsync(timeout).GetAwaiter().GetResult();
         }
         finally { original.BeginInvoke(original.Close); }
         if (!thread.Join(timeout)) throw new Exception("The primary window did not exit");
+    }
+
+    private static Task Minimized(Form window)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.BeginInvoke(() =>
+        {
+            window.WindowState = FormWindowState.Minimized;
+            done.TrySetResult();
+        });
+        return done.Task;
     }
 }
