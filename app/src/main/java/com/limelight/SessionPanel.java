@@ -11,6 +11,8 @@ import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.view.ViewCompat;
+
 final class SessionPanel {
     private final View anchor;
     private final View main;
@@ -42,6 +44,7 @@ final class SessionPanel {
         main.setBackground(null);
         frame.addView(main);
         details = new ScrollView(context);
+        details.setFocusableInTouchMode(true);
         details.setClipToPadding(false);
         details.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 10));
         details.setVisibility(View.GONE);
@@ -62,19 +65,25 @@ final class SessionPanel {
     }
 
     void show(int action, View content) {
+        boolean opening = expandedAction != action;
         if (expandedAction != 0) main.findViewById(expandedAction).setSelected(false);
         expandedAction = action;
-        main.findViewById(action).setSelected(true);
+        Button trigger = main.findViewById(action);
+        trigger.setSelected(true);
+        ViewCompat.setAccessibilityPaneTitle(details, trigger.getText());
         details.removeAllViews();
         details.addView(content);
         details.setVisibility(View.VISIBLE);
         details.scrollTo(0, 0);
         refresh();
+        if (opening) details.requestFocus();
     }
 
     void collapse() {
         if (expandedAction == 0) return;
-        main.findViewById(expandedAction).setSelected(false);
+        View trigger = main.findViewById(expandedAction);
+        trigger.setSelected(false);
+        if (details.hasFocus()) trigger.requestFocus();
         expandedAction = 0;
         details.setVisibility(View.GONE);
         details.removeAllViews();

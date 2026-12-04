@@ -107,7 +107,7 @@ public final class PrivacyLibraryActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     enableActions(true);
-                    status.setText(PrivacyScreensaverCatalog.describeFailure(this, e));
+                    status.setText(DeviceToolsClient.describeFailure(this, e));
                 });
             }
         });

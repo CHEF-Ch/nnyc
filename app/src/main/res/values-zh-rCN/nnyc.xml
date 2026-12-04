@@ -1,4 +1,5 @@
 <resources>
+    <string name="nnyc_quality_unavailable_value">%1$s · 超出设备能力</string>
     <string name="nnyc_stats_fps">%1$.1f FPS</string>
     <string name="nnyc_stats_rtt">网络 %1$d ms</string>
     <string name="nnyc_stats_decode">解码 %1$.1f ms</string>

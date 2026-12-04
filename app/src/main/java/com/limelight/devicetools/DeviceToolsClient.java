@@ -2,6 +2,7 @@ package com.limelight.devicetools;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.limelight.R;
 
 import com.limelight.binding.crypto.AndroidCryptoProvider;
 
@@ -10,7 +11,10 @@ import org.json.JSONObject;
 
 import java.io.*;
 import java.net.InetSocketAddress;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -22,12 +26,33 @@ import java.util.Locale;
 
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import javax.net.ssl.X509KeyManager;
 
 public final class DeviceToolsClient implements AutoCloseable {
+    private static final class HostRejected extends IOException {
+        HostRejected(String message) { super(message); }
+    }
+
+    public static String describeFailure(Context context, Exception problem) {
+        if (problem instanceof HostRejected) {
+            return context.getString(R.string.nnyc_tools_failed, problem.getMessage());
+        }
+        if (problem instanceof ConnectException || problem instanceof NoRouteToHostException ||
+                problem instanceof SocketTimeoutException) {
+            return context.getString(R.string.nnyc_privacy_host_unreachable);
+        }
+        if (problem instanceof SSLHandshakeException || problem instanceof GeneralSecurityException) {
+            return context.getString(R.string.nnyc_tools_verify_pairing);
+        }
+        if (problem instanceof FileNotFoundException || problem instanceof SecurityException) {
+            return context.getString(R.string.nnyc_tools_file_access);
+        }
+        return context.getString(R.string.nnyc_tools_try_again);
+    }
     static final long MAX_FILE = 256L * 1024 * 1024;
     static final long MAX_SCREENSAVER = 16L * 1024 * 1024;
     private static final int MAX_FRAME = 64 * 1024;
@@ -215,7 +240,7 @@ public final class DeviceToolsClient implements AutoCloseable {
         byte[] data = new byte[size];
         in.readFully(data);
         JSONObject result = new JSONObject(new String(data, StandardCharsets.UTF_8));
-        if (!result.optBoolean("ok")) throw new IOException(result.optString("error", "Host rejected this request."));
+        if (!result.optBoolean("ok")) throw new HostRejected(result.optString("error", ""));
         return result;
     }
 

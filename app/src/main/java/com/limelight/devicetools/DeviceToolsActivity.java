@@ -44,6 +44,7 @@ public final class DeviceToolsActivity extends Activity {
     private String uuid;
     private String address;
     private TextView status;
+    private Button retry;
     private ProgressBar progress;
     private File pendingDownload;
     private boolean busy;
@@ -69,6 +70,7 @@ public final class DeviceToolsActivity extends Activity {
         View scroll = findViewById(R.id.nnyc_transfer_scroll);
         UiHelper.applyStatusBarPadding(scroll);
         status = findViewById(R.id.nnyc_transfer_status);
+        retry = findViewById(R.id.nnyc_transfer_retry);
         progress = findViewById(R.id.nnyc_transfer_progress);
         findViewById(R.id.nnyc_transfer_back).setOnClickListener(view -> finish());
 
@@ -152,6 +154,10 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private <T> void run(DeviceToolsClient client, int workingMessage, Work<T> work, Done<T> done) {
+        run(client, workingMessage, work, done, null);
+    }
+
+    private <T> void run(DeviceToolsClient client, int workingMessage, Work<T> work, Done<T> done, Runnable retryOperation) {
         if (busy || isFinishing()) {
             if (client != null) client.close();
             return;
@@ -160,6 +166,7 @@ public final class DeviceToolsActivity extends Activity {
         busy = true;
         updateButtons();
         status.setText(workingMessage);
+        retry.setVisibility(View.GONE);
         executor.execute(() -> {
             try {
                 T result = work.run();
@@ -175,8 +182,11 @@ public final class DeviceToolsActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     finishWork();
-                    status.setText(getString(R.string.nnyc_tools_failed,
-                            e.getMessage() == null ? "" : e.getMessage()));
+                    status.setText(DeviceToolsClient.describeFailure(this, e));
+                    if (retryOperation != null) {
+                        retry.setOnClickListener(view -> retryOperation.run());
+                        retry.setVisibility(View.VISIBLE);
+                    }
                 });
             } finally { if (client != null) client.close(); }
         });
@@ -216,7 +226,7 @@ public final class DeviceToolsActivity extends Activity {
             new AlertDialog.Builder(this, R.style.NnycPickerTheme)
                     .setTitle(R.string.nnyc_transfer_browse)
                     .setItems(labels, (dialog, item) -> downloadFile(files[item].name())).show();
-        });
+        }, this::listFiles);
     }
 
     private void downloadFile(String name) {
@@ -234,7 +244,7 @@ public final class DeviceToolsActivity extends Activity {
                 discardPendingDownload();
                 status.setText(R.string.nnyc_tools_action_unavailable);
             }
-        });
+        }, () -> downloadFile(name));
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -277,7 +287,7 @@ public final class DeviceToolsActivity extends Activity {
                 client.upload(staged, name, DeviceToolsClient.hex(digest.digest()));
             } finally { staged.delete(); }
             return null;
-        }, unused -> status.setText(R.string.nnyc_tools_completed));
+        }, unused -> status.setText(R.string.nnyc_tools_completed), () -> uploadFile(uri));
     }
 
     private void discardPendingDownload() {

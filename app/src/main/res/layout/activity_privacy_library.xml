@@ -29,9 +29,10 @@
                 android:tint="@color/nnyc_home_action" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
+                android:layout_weight="1"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/nnyc_privacy_library"
                 android:textColor="@color/nnyc_home_primary"

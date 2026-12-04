@@ -76,6 +76,7 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.View.OnGenericMotionListener;
 import android.view.View.OnSystemUiVisibilityChangeListener;
 import android.view.View.OnTouchListener;
@@ -325,6 +326,20 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         notificationOverlayView = findViewById(R.id.notificationOverlay);
 
         performanceOverlayView = findViewById(R.id.performanceOverlay);
+        var hudMargins = (ViewGroup.MarginLayoutParams) performanceOverlayView.getLayoutParams();
+        int hudStart = hudMargins.getMarginStart();
+        int hudEnd = hudMargins.getMarginEnd();
+        int hudTop = hudMargins.topMargin;
+        ViewCompat.setOnApplyWindowInsetsListener(performanceOverlayView, (hud, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.systemBars());
+            boolean rtl = hud.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            hudMargins.setMarginStart(hudStart + (rtl ? safe.right : safe.left));
+            hudMargins.setMarginEnd(hudEnd + (rtl ? safe.left : safe.right));
+            hudMargins.topMargin = hudTop + safe.top;
+            hud.setLayoutParams(hudMargins);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(performanceOverlayView);
         sessionTools = findViewById(R.id.nnyc_session_tools);
         configureSessionTools();
 
@@ -620,6 +635,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (sessionMenu != null) sessionMenu.dismiss();
 
         // Set requested orientation for possible new screen size
         setPreferredOrientationForCurrentDisplay();
@@ -641,9 +657,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 performanceOverlayView.setVisibility(View.GONE);
                 notificationOverlayView.setVisibility(View.GONE);
                 sessionTools.setVisibility(View.GONE);
-                if (sessionMenu != null) {
-                    sessionMenu.dismiss();
-                }
 
                 // Disable sensors while in PiP mode
                 controllerHandler.disableSensors();
@@ -1821,7 +1834,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
             if (uuid == null) return;
             LinearLayout content = newSessionSection();
-            HostStreamPreset.populateInline(content, uuid, sessionPanel::refresh, sessionPanel::collapse, () -> {
+            HostStreamPreset.populateInline(this, content, uuid, sessionPanel::refresh, sessionPanel::collapse, () -> {
                 popup.dismiss();
                 restartCurrentStream();
             });
@@ -1865,7 +1878,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if (!panel.contains(content)) return;
             content.removeAllViews();
             TextView message = SessionPanel.caption(this, R.string.nnyc_tools_host_unavailable);
-            message.setText(PrivacyScreensaverCatalog.describeFailure(this, error));
+            message.setText(DeviceToolsClient.describeFailure(this, error));
             content.addView(message);
             Button retry = SessionPanel.button(this, R.string.nnyc_privacy_retry);
             content.addView(retry);
@@ -2004,7 +2017,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void showPrivacyFailure(Exception problem) {
-        Toast.makeText(this, PrivacyScreensaverCatalog.describeFailure(this, problem), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, DeviceToolsClient.describeFailure(this, problem), Toast.LENGTH_LONG).show();
     }
 
     private Thread releaseSessionPrivacy(String operation) {

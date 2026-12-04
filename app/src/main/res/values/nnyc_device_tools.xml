@@ -14,6 +14,9 @@
     <string name="nnyc_transfer_sending">Sending the file…</string>
     <string name="nnyc_transfer_file_size">%1$s · %2$s</string>
     <string name="nnyc_tools_failed">Device tools failed. %1$s</string>
+    <string name="nnyc_tools_verify_pairing">Can’t verify this PC. Check that you selected the correct device and it is still paired.</string>
+    <string name="nnyc_tools_file_access">Can’t access the file. Check its permissions, or select another location.</string>
+    <string name="nnyc_tools_try_again">The operation didn’t finish. Check the connection and try again.</string>
     <string name="nnyc_tools_empty">No downloadable files in the shared folder.</string>
     <string name="nnyc_tools_choose_save">File verified. Choose where to save it.</string>
     <string name="nnyc_tools_completed">File transfer complete.</string>
@@ -31,7 +34,9 @@
     <string name="nnyc_privacy_default">Solid cover</string>
     <string name="nnyc_privacy_gallery_empty">Add a picture in the screensaver library to choose it here.</string>
     <string name="nnyc_privacy_change">Change screensaver</string>
-    <string name="nnyc_privacy_preview_failed">Some previews couldn’t load. Reopen the picker to retry.</string>
+    <string name="nnyc_privacy_preview_failed">Couldn’t load · Tap to retry</string>
+    <string name="nnyc_privacy_preview_loading">Loading preview…</string>
+    <string name="nnyc_privacy_preview_description">%1$s, %2$s</string>
     <string name="nnyc_privacy_change_current">Change screensaver (%1$s)</string>
     <string name="nnyc_privacy_selected">Current screensaver: %1$s</string>
     <string name="nnyc_privacy_changed">Screensaver changed.</string>

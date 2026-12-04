@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.util.LruCache;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -86,15 +87,10 @@ public final class PrivacyScreensaverPicker {
         grid.setVerticalSpacing(dp(styled, 8));
         grid.setSelector(android.R.color.transparent);
         content.addView(grid, ViewGroup.LayoutParams.MATCH_PARENT, dp(styled, height));
-        var error = inline ? new TextView(styled, null, 0, R.style.NnycPanelSection) : new TextView(styled);
-        error.setVisibility(View.GONE);
-        error.setText(R.string.nnyc_privacy_preview_failed);
-        content.addView(error, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-
         int highlight = inline ? Color.WHITE
                 : ContextCompat.getColor(styled, R.color.nnyc_home_action);
         var adapter = new PreviewAdapter(activity, new DeviceToolsClient(activity, uuid, address),
-                catalog, highlight, error);
+                catalog, highlight);
         grid.setAdapter(adapter);
         content.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) { }
@@ -108,8 +104,8 @@ public final class PrivacyScreensaverPicker {
             return false;
         });
         grid.setOnItemClickListener((parent, view, position, id) -> {
-            if (!adapter.hasPreview(position)) return;
-            select.accept(adapter.getItem(position));
+            if (adapter.hasPreview(position)) select.accept(adapter.getItem(position));
+            else adapter.retry(position);
         });
         return content;
     }
@@ -123,25 +119,29 @@ public final class PrivacyScreensaverPicker {
         private final DeviceToolsClient client;
         private final PrivacyScreensaverCatalog catalog;
         private final int highlight;
-        private final TextView error;
         private final ExecutorService worker = Executors.newSingleThreadExecutor();
         private final LruCache<Integer, Bitmap> previews = new LruCache<>(24);
         private final Set<Integer> requested = new HashSet<>();
+        private final Set<Integer> failed = new HashSet<>();
         private boolean closed;
 
         PreviewAdapter(Activity activity, DeviceToolsClient client, PrivacyScreensaverCatalog catalog,
-                       int highlight, TextView error) {
+                       int highlight) {
             this.activity = activity;
             this.client = client;
             this.catalog = catalog;
             this.highlight = highlight;
-            this.error = error;
         }
 
         @Override public int getCount() { return catalog.files().length; }
         @Override public String getItem(int position) { return catalog.files()[position]; }
         @Override public long getItemId(int position) { return position; }
         boolean hasPreview(int position) { return previews.get(position) != null; }
+
+        void retry(int position) {
+            if (closed || !failed.remove(position)) return;
+            notifyDataSetChanged();
+        }
 
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             FrameLayout tile;
@@ -155,6 +155,12 @@ public final class PrivacyScreensaverPicker {
                 image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 tile.addView(image, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                var message = new TextView(activity);
+                message.setGravity(Gravity.CENTER);
+                message.setTextColor(Color.WHITE);
+                message.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                tile.addView(message, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             } else tile = (FrameLayout) recycled;
 
             String name = getItem(position);
@@ -165,10 +171,15 @@ public final class PrivacyScreensaverPicker {
             border.setStroke(dp(activity, selected ? 3 : 1), selected ? highlight : 0xFF59616E);
             tile.setBackground(border);
             tile.setSelected(selected);
-            tile.setContentDescription(name);
             Bitmap preview = previews.get(position);
             ((ImageView) tile.getChildAt(0)).setImageBitmap(preview);
-            if (preview == null && !closed && requested.add(position)) loadPreview(position, name);
+            var message = (TextView) tile.getChildAt(1);
+            boolean unavailable = failed.contains(position);
+            message.setText(unavailable ? R.string.nnyc_privacy_preview_failed : R.string.nnyc_privacy_preview_loading);
+            message.setVisibility(preview == null ? View.VISIBLE : View.GONE);
+            tile.setContentDescription(preview == null
+                    ? activity.getString(R.string.nnyc_privacy_preview_description, name, message.getText()) : name);
+            if (preview == null && !unavailable && !closed && requested.add(position)) loadPreview(position, name);
             return tile;
         }
 
@@ -185,7 +196,12 @@ public final class PrivacyScreensaverPicker {
                         notifyDataSetChanged();
                     });
                 } catch (Exception ignored) {
-                    activity.runOnUiThread(() -> { if (!closed) error.setVisibility(View.VISIBLE); });
+                    activity.runOnUiThread(() -> {
+                        if (closed) return;
+                        requested.remove(position);
+                        failed.add(position);
+                        notifyDataSetChanged();
+                    });
                 }
             });
         }

@@ -1,9 +1,11 @@
 <resources>
-    <style name="NnycSettingsTheme" parent="@style/AppTheme">
+    <style name="NnycSettingsTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorBackground">@color/nnyc_home_surface</item>
         <item name="android:textColorPrimary">@color/nnyc_home_primary</item>
         <item name="android:textColorSecondary">@color/nnyc_home_secondary</item>
         <item name="android:colorAccent">@color/nnyc_home_action</item>
+        <item name="android:colorControlNormal">@color/nnyc_home_secondary</item>
+        <item name="android:colorControlActivated">@color/nnyc_home_action</item>
     </style>
     <style name="NnycPickerTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">@color/nnyc_home_action</item>

@@ -5,10 +5,6 @@ import com.limelight.R;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.net.ConnectException;
-import java.net.NoRouteToHostException;
-import java.net.SocketTimeoutException;
-
 public record PrivacyScreensaverCatalog(String selected, String[] files, boolean active) {
     public static PrivacyScreensaverCatalog read(JSONObject result) throws JSONException {
         var items = result.getJSONArray("files");
@@ -21,12 +17,4 @@ public record PrivacyScreensaverCatalog(String selected, String[] files, boolean
         return selected.isEmpty() ? activity.getString(R.string.nnyc_privacy_default) : selected;
     }
 
-    public static String describeFailure(Activity activity, Exception problem) {
-        if (problem instanceof ConnectException || problem instanceof NoRouteToHostException ||
-                problem instanceof SocketTimeoutException) {
-            return activity.getString(R.string.nnyc_privacy_host_unreachable);
-        }
-        return activity.getString(R.string.nnyc_tools_failed,
-                problem.getMessage() == null ? "" : problem.getMessage());
-    }
 }
