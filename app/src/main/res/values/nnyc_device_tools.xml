@@ -37,7 +37,6 @@
     <string name="nnyc_privacy_preview_failed">Couldn’t load · Tap to retry</string>
     <string name="nnyc_privacy_preview_loading">Loading preview…</string>
     <string name="nnyc_privacy_preview_description">%1$s, %2$s</string>
-    <string name="nnyc_privacy_change_current">Change screensaver (%1$s)</string>
     <string name="nnyc_privacy_selected">Current screensaver: %1$s</string>
     <string name="nnyc_privacy_changed">Screensaver changed.</string>
     <string name="nnyc_privacy_add">Add an image</string>

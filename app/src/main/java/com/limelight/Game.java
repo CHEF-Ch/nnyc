@@ -1913,7 +1913,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         Button change = SessionPanel.button(this, R.string.nnyc_privacy_change);
-        change.setText(getString(R.string.nnyc_privacy_change_current, catalog.selectedLabel(this)));
         content.addView(change);
         change.setOnClickListener(view -> {
             LinearLayout gallery = newSessionSection();
