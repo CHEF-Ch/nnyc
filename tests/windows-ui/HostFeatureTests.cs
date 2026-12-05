@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using NnycHost;
 
@@ -32,6 +33,8 @@ internal static class HostFeatureTests
             new string('b', 64), 2000000000, knownRoute.Address);
         if (!autoQr.Contains("/v3?", StringComparison.Ordinal) || !autoQr.EndsWith("&backup=10.144.144.7:47989", StringComparison.Ordinal))
             throw new Exception("The pairing invitation lacks its EasyTier backup address.");
+
+        await TestEasyTierInvitationAsync();
 
         var pinRequest = new Uri("https://localhost:47990/api/pin");
         foreach (var (status, location) in new (int, Uri?)[] {
@@ -86,6 +89,38 @@ internal static class HostFeatureTests
             directory.Delete();
         }
         Console.WriteLine("PASS scoped firewall inputs, normalized /welcome redirects, verified virtual display policy and bounded transfer inbox with rollback on failure.");
+    }
+
+    private static async Task TestEasyTierInvitationAsync()
+    {
+        const string token = "0a0a0a0a0a0a0a0a0a0a0a0a";
+        const string peer = "tcp://bridge.example:11010";
+        const string relay = "udp://[2001:db8::1]:11011";
+        string cert = string.Concat(Enumerable.Repeat("ab", 32));
+        string credential = new string('A', 43);
+        string Invite(string seed = peer, string? backup = relay, string client = "10.138.239.2",
+            string host = "10.138.239.1", string? key = null, string pin = "0387", string network = "nnyc-fixture") =>
+            HostCode.PairingWithEasyTier(IPAddress.Parse(host), pin, token, cert, 1796245200, network,
+                IPAddress.Parse(client), key ?? credential, seed, backup);
+
+        string expected = $"nnyc://10.138.239.1:47989/v4?pin=0387&request={token}&cert={cert}&expires=1796245200" +
+            $"&network=nnyc-fixture&client=10.138.239.2&credential={credential}&peer={peer}";
+        if (Invite() != expected + $"&relay={relay}" || Invite(backup: null) != expected)
+            throw new Exception("The EasyTier invitation differs from the Android test vector.");
+        if (!Invite(network: new string('n', 50)).Contains("&network=" + new string('n', 50), StringComparison.Ordinal))
+            throw new Exception("The EasyTier invitation lacks the complete network label.");
+
+        foreach (string invalid in new[] { peer + "/", peer + "?x=1", peer + "#a", "tcp://user@bridge.example:11010",
+            "tcp://bridge.example:65536", "tcp://bridge.example:0", "tcp://bridge.example",
+            "tcp://127.1:11010", "tcp://01.2.3.4:11010", "tcp://[::gg]:11010", "wss://bridge.example:11010" })
+            await MustFail<ArgumentException>(() => Task.FromResult(Invite(seed: invalid)));
+        foreach (string address in new[] { "10.138.239.1", "10.138.239.0", "10.138.239.255", "10.138.240.2", "192.0.2.2" })
+            await MustFail<ArgumentException>(() => Task.FromResult(Invite(client: address)));
+        await MustFail<ArgumentException>(() => Task.FromResult(Invite(host: "192.0.2.1")));
+        await MustFail<ArgumentException>(() => Task.FromResult(Invite(key: new string('A', 42) + "B")));
+        await MustFail<ArgumentException>(() => Task.FromResult(Invite(pin: "0387&route=0.0.0.0/0")));
+        await MustFail<ArgumentException>(() => Task.FromResult(Invite(seed:
+            "tcp://" + string.Concat(Enumerable.Repeat(new string('a', 60) + ".", 5)) + "example:11010")));
     }
 
     private static void TestInstallerUpgrade()

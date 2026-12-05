@@ -38,6 +38,36 @@ public final class AssistedPairingCodeTest {
         check(AssistedPairingCode.parse(v3 + "&extra=1") == null, "v3 backup must be last");
         check(AssistedPairingCode.parse(v3.replace(cert, cert.substring(1))) == null, "v3 malformed fingerprint");
         check(AssistedPairingCode.parse(v3.replace("0387", "387")) == null, "v3 missing PIN digit");
+        String credential = "A".repeat(43);
+        String peer = "tcp://bridge.example:11010";
+        String relay = "udp://[2001:db8::1]:11011";
+        String v4 = code.replace("192.0.2.21", "10.138.239.1").replace("/v2?", "/v4?")
+                + "&network=nnyc-fixture&client=10.138.239.2&credential=" + credential
+                + "&peer=" + peer + "&relay=" + relay;
+        AssistedPairingCode firstPair = AssistedPairingCode.parse(v4);
+        check(firstPair != null && firstPair.easyTier != null && firstPair.fallbackAddress == null, "v4 profile");
+        check(firstPair.authority.equals("10.138.239.1:47989") && firstPair.hostFingerprint.equals(cert)
+                && firstPair.pin.equals("0387") && firstPair.requestName.equals("nnyc-" + token)
+                && firstPair.isFresh(1796245140) && !firstPair.isFresh(1796245200), "v4 pairing data");
+        AssistedPairingCode.EasyTierProfile profile = firstPair.easyTier;
+        check(profile.network.equals("nnyc-fixture") && profile.clientAddress.equals("10.138.239.2")
+                && profile.credential.equals(credential) && profile.peer.equals(peer) && profile.relay.equals(relay),
+                "v4 network data");
+        check(AssistedPairingCode.parse(v4.replace("&relay=" + relay, "")).easyTier.relay == null, "optional relay");
+        check(AssistedPairingCode.parse(v4.replace("nnyc-fixture", "n".repeat(50))) != null, "long network label");
+        for (String invalidPeer : new String[] {peer + "/", peer + "?x=1", peer + "#a", "tcp://user@bridge.example:11010",
+                "tcp://bridge.example:65536", "tcp://bridge.example:0", "tcp://bridge.example",
+                "tcp://127.1:11010", "tcp://01.2.3.4:11010", "tcp://[::gg]:11010", "wss://bridge.example:11010"}) {
+            check(AssistedPairingCode.parse(v4.replace(peer, invalidPeer)) == null, "invalid seed " + invalidPeer);
+        }
+        for (String address : new String[] {"10.138.239.1", "10.138.239.0", "10.138.239.255", "10.138.240.2", "192.0.2.2"}) {
+            check(AssistedPairingCode.parse(v4.replace("10.138.239.2", address)) == null, "invalid client address " + address);
+        }
+        check(AssistedPairingCode.parse(v4.replace(credential, "A".repeat(42) + "B")) == null, "noncanonical credential");
+        check(AssistedPairingCode.parse(v4.replace("10.138.239.1", "192.0.2.1")) == null, "public overlay address");
+        check(AssistedPairingCode.parse(v4 + "&route=0.0.0.0/0") == null, "unexpected route");
+        check(AssistedPairingCode.parse(v4.replace(peer, "tcp://" + ("a".repeat(60) + ".").repeat(5) + "example:11010"))
+                == null, "oversized code");
         System.out.println("Assisted pairing code checks passed");
     }
 

@@ -402,6 +402,10 @@ public class AddComputerManually extends Activity {
         }
         String rawCode = result.getContents();
         AssistedPairingCode pairingCode = AssistedPairingCode.parse(rawCode);
+        if (pairingCode != null && pairingCode.easyTier != null) {
+            Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (invitationOnly && pairingCode == null) {
             showInvitationRequired();
             return;
@@ -440,6 +444,10 @@ public class AddComputerManually extends Activity {
                 Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
                 return true;
             }
+        }
+        if (pairing != null && pairing.easyTier != null) {
+            Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
+            return true;
         }
         boolean usePairingCode = pairing != null && pairing.authority.equals(hostAddress);
         if (invitationOnly && !usePairingCode) {

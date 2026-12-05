@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using QRCoder;
 
 namespace NnycHost;
@@ -102,8 +103,24 @@ internal static class Program
         .Count(name => name.StartsWith(PrivacyScreensavers.StarterPrefix, StringComparison.Ordinal));
 }
 
-internal static class HostCode
+internal static partial class HostCode
 {
+    private const string Ipv4Octet = @"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+    private const string DnsLabel = @"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+
+    [GeneratedRegex(@"\Apin=[0-9]{4}&request=[a-f0-9]{24}&cert=[a-f0-9]{64}&expires=[1-9][0-9]{9}\z")]
+    private static partial Regex PairingFields();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9-]{1,50}\z")]
+    private static partial Regex EasyTierNetwork();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\z")]
+    private static partial Regex EasyTierCredential();
+
+    [GeneratedRegex(@"\A(?:tcp|udp)://(?:(?:" + Ipv4Octet + @"\.){3}" + Ipv4Octet +
+        @"|(?:" + DnsLabel + @"\.)*[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.?|\[[0-9A-Fa-f:.]+\]):[1-9][0-9]{0,4}\z")]
+    private static partial Regex EasyTierPeer();
+
     internal static string Format(IPAddress address) =>
         $"nnyc://{(address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString())}:47989/v1";
 
@@ -114,6 +131,45 @@ internal static class HostCode
         return backup == null ? $"{Format(address)[..^2]}v2?{fields}"
             : $"{Format(address)[..^2]}v3?{fields}&backup={backup}:47989";
     }
+
+    internal static string PairingWithEasyTier(IPAddress address, string pin, string request, string fingerprint,
+        long expiry, string network, IPAddress client, string credential, string peer, string? relay = null)
+    {
+        if (!VirtualHost(address) || !VirtualHost(client) || client.Equals(address) || !SameSubnet(address, client))
+            throw new ArgumentException("EasyTier hosts must be usable, distinct addresses on one private /24.", nameof(client));
+        if (!EasyTierNetwork().IsMatch(network))
+            throw new ArgumentException("The EasyTier network is not a 1-50 character letters, digits or hyphen label.", nameof(network));
+        if (!EasyTierCredential().IsMatch(credential))
+            throw new ArgumentException("The EasyTier credential is not a 43 character base64url value.", nameof(credential));
+        if (!ValidPeer(peer) || relay != null && !ValidPeer(relay))
+            throw new ArgumentException("The EasyTier peer is not a tcp:// or udp:// host:port.", nameof(peer));
+        string fields = FormattableString.Invariant($"pin={pin}&request={request}&cert={fingerprint}&expires={expiry}");
+        if (!PairingFields().IsMatch(fields))
+            throw new ArgumentException("Malformed PIN, request, certificate fingerprint or expiry.");
+        string code = $"{Format(address)[..^2]}v4?{fields}&network={network}&client={client}&credential={credential}&peer={peer}";
+        if (relay != null) code += $"&relay={relay}";
+        if (code.Length > 512) throw new ArgumentException("The invitation exceeds the pairing QR payload.", nameof(peer));
+        return code;
+    }
+
+    private static bool VirtualHost(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetwork) return false;
+        byte[] bytes = address.GetAddressBytes();
+        bool privateAddress = bytes[0] == 10 || bytes[0] == 172 && bytes[1] is >= 16 and <= 31 ||
+            bytes[0] == 192 && bytes[1] == 168;
+        return privateAddress && bytes[3] is not (0 or 255);
+    }
+
+    private static bool SameSubnet(IPAddress left, IPAddress right)
+    {
+        byte[] a = left.GetAddressBytes(), b = right.GetAddressBytes();
+        return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
+    }
+
+    private static bool ValidPeer(string value) =>
+        EasyTierPeer().IsMatch(value) && Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) &&
+        uri.Host.Length != 0 && uri.Port is >= 1 and <= 65535;
 
     internal static byte[] Render(IPAddress address) => Render(Format(address));
 
