@@ -77,7 +77,7 @@ Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装�
 
 Windows 内嵌组网的开发构建可传入 `-EasyTierCoreZip <EasyTier 2.6.4 Windows x64 官方核心 ZIP 路径>`。安装包校验归档后，可以用 `--prepare-easytier-core <绝对目录>` 提取并校验核心和诊断工具。这是自动组网的构建入口，首次扫码组网仍在开发。
 
-Android EasyTier ARM64 原生库可在 Linux 或 WSL 使用固定版本上游源码构建。准备 Rust 1.95 的 `aarch64-linux-android` 目标、Linux NDK r29 和 `protoc`，再运行以下命令。输出包括两个 JNI 运行所需的 ARM64 库和 EasyTier 许可证。此构建用于内嵌组网验证。
+Android EasyTier ARM64 原生库可在 Linux 或 WSL 使用固定版本上游源码构建。准备 Rust 1.95 的 `aarch64-linux-android` 目标、Linux NDK r29 和 `protoc`，再运行以下命令。输出包括两个 JNI 运行所需的 ARM64 库和 EasyTier 许可证。此构建用于内嵌组网验证。脚本会在源码副本内应用设备凭据模式补丁，保留 Android 配置中无主网络密码的独立凭据身份。
 
 ```bash
 bash tools/build-easytier-android.sh /path/to/EasyTier-2.6.4 /path/to/android-ndk-r29 /path/to/output

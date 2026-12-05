@@ -28,7 +28,14 @@ export CARGO_TARGET_DIR="$cargo_target"
 export CARGO_PROFILE_DEV_DEBUG=0
 export PATH="$llvm:$PATH"
 
-cd "$source_dir"
+# Keep the official source tree intact and apply the pinned Android credential-mode change to a build copy.
+patch_file="$(dirname "$(realpath "${BASH_SOURCE[0]}")")/easytier-2.6.4-android-credentials.patch"
+prepared_source=$(mktemp -d "${TMPDIR:-/tmp}/nnyc-easytier-source.XXXXXXXX")
+trap 'rm -rf -- "$prepared_source"' EXIT
+tar --exclude='./.git' --exclude='./target' -C "$source_dir" -cf - . | tar -C "$prepared_source" -xf -
+git -C "$prepared_source" apply "$patch_file"
+
+cd "$prepared_source"
 cargo +1.95 build --locked --target aarch64-linux-android -p easytier-ffi
 built="$cargo_target/aarch64-linux-android/debug"
 cargo +1.95 rustc --locked --target aarch64-linux-android -p easytier-android-jni -- \

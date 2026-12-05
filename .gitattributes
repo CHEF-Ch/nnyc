@@ -1,1 +1,2 @@
 tools/build-easytier-android.sh text eol=lf
+tools/easytier-2.6.4-android-credentials.patch text eol=lf -whitespace
