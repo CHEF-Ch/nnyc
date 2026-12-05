@@ -19,11 +19,13 @@ $hostIp = '10.138.238.1'
 $clientIp = '10.138.238.2'
 $network = 'nnyc-test-' + [guid]::NewGuid().ToString('N')
 $secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$private = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$credentialPath = (Join-Path $fixture.FullName 'credential.json').Replace('\','/')
 $timeout = [TimeSpan]::FromSeconds(6)
 $processes = [Collections.Generic.List[Diagnostics.Process]]::new()
 $sockets = [Collections.Generic.List[IDisposable]]::new()
 
-function Start-TestCore([string]$Role, [int]$RpcPort, [string]$Config) {
+function Start-TestCore([string]$Role, [int]$RpcPort, [string]$Config, [string[]]$ExtraArguments = @()) {
     $path = Join-Path $fixture.FullName "$Role.toml"
     [IO.File]::WriteAllText($path, $Config)
     $start = [Diagnostics.ProcessStartInfo]::new($core)
@@ -32,7 +34,7 @@ function Start-TestCore([string]$Role, [int]$RpcPort, [string]$Config) {
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    foreach ($value in @('--rpc-portal', "127.0.0.1:$RpcPort", '--config-file', $path)) {
+    foreach ($value in @('--rpc-portal', "127.0.0.1:$RpcPort", '--config-file', $path) + $ExtraArguments) {
         $start.ArgumentList.Add($value)
     }
     $process = [Diagnostics.Process]::Start($start)
@@ -42,16 +44,17 @@ function Start-TestCore([string]$Role, [int]$RpcPort, [string]$Config) {
     $process
 }
 
-function Write-TestConfig([string]$Role, [string]$Address, [string]$Listeners, [string]$Routes) {
+function Write-TestConfig([string]$Role, [string]$Address, [string]$Listeners, [string]$Routes, [string]$Membership, [string]$CredentialFile) {
     @"
 instance_name = "$Role"
 ipv4 = "$Address/24"
 listeners = [$Listeners]
 stun_servers = []
 stun_servers_v6 = []
+$CredentialFile
 [network_identity]
 network_name = "$network"
-network_secret = "$secret"
+$Membership
 $Routes
 [flags]
 no_tun = true
@@ -99,8 +102,27 @@ proto = "udp"
 bind_addr = "127.0.0.1:$udpBind"
 dst_addr = "$($hostIp):$udpTarget"
 "@
-    $hostProcess = Start-TestCore 'nnyc-test-host' $hostRpc (Write-TestConfig 'nnyc-test-host' $hostIp ('"tcp://127.0.0.1:' + $ingress + '"') '')
-    $clientProcess = Start-TestCore 'nnyc-test-client' $clientRpc (Write-TestConfig 'nnyc-test-client' $clientIp '' $routes)
+
+    $membership = 'network_secret = "' + $secret + '"'
+    $store = 'credential_file = "' + $credentialPath + '"'
+    $hostProcess = Start-TestCore 'nnyc-test-host' $hostRpc (Write-TestConfig 'nnyc-test-host' $hostIp ('"tcp://127.0.0.1:' + $ingress + '"') '' $membership $store) @('--secure-mode','true','--local-private-key',$private)
+    $ready = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($hostProcess.HasExited) { throw 'The test host exited before its RPC was available.' }
+        $null = & $cli --rpc-portal "127.0.0.1:$hostRpc" --output json credential list 2>$null
+        $listStatus = $LASTEXITCODE
+        if ($listStatus) { Start-Sleep -Milliseconds 250 }
+    } while ($listStatus -and $ready.Elapsed.TotalSeconds -lt 12)
+    if ($listStatus) { throw 'The test host did not start its credential RPC.' }
+    $generated = & $cli --rpc-portal "127.0.0.1:$hostRpc" --output json credential generate --ttl 90 --reusable false 2>$null
+    if ($LASTEXITCODE) { throw 'The test host could not issue a device credential.' }
+    $issued = $generated | ConvertFrom-Json
+    if (!$issued.credential_id -or !$issued.credential_secret) {
+        throw 'Missing independent device identity.'
+    }
+    # The stock Windows CLI activates the same device mode as the patched Android JNI.
+    $clientProcess = Start-TestCore 'nnyc-test-client' $clientRpc (Write-TestConfig 'nnyc-test-client' $clientIp '' $routes '' '') @('--network-name',$network,'--credential',$issued.credential_secret)
+    'PASS host issued a device credential without sharing the network password'
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     $route = $null
     do {

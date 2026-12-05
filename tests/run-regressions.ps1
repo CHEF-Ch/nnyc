@@ -37,6 +37,7 @@ try {
         'tests/desktop/VideoQualityFallbackTest.java'
         "$src/preferences/HostCode.java"
         "$src/preferences/AssistedPairingCode.java"
+        "$src/preferences/EasyTierStreamForwarding.java"
         'tests/desktop/AssistedPairingCodeTest.java'
         'tests/emulated-touch/PointerReleaseTest.java'
     )

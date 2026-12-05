@@ -1,4 +1,7 @@
 import com.limelight.preferences.AssistedPairingCode;
+import com.limelight.preferences.EasyTierStreamForwarding;
+
+import java.util.UUID;
 
 public final class AssistedPairingCodeTest {
     public static void main(String[] args) {
@@ -68,7 +71,44 @@ public final class AssistedPairingCodeTest {
         check(AssistedPairingCode.parse(v4 + "&route=0.0.0.0/0") == null, "unexpected route");
         check(AssistedPairingCode.parse(v4.replace(peer, "tcp://" + ("a".repeat(60) + ".").repeat(5) + "example:11010"))
                 == null, "oversized code");
+
+        checkForwarding(v4.replace(credential, "-_".repeat(21) + "A"), peer, relay, accepted);
         System.out.println("Assisted pairing code checks passed");
+    }
+
+
+    private static void checkForwarding(String code, String peer, String relay, AssistedPairingCode legacy) {
+        UUID instanceId = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        AssistedPairingCode invitation = AssistedPairingCode.parse(code);
+        String config = EasyTierStreamForwarding.configuration(invitation, instanceId);
+        check(config.contains("instance_id = \"" + instanceId + "\"\ncredential_mode = true\n"), "instance and credential mode");
+        check(config.contains("ipv4 = \"10.138.239.2/24\"\n"), "client virtual address");
+        check(config.contains("[secure_mode]\nenabled = true\nlocal_private_key = \"" + "+/".repeat(21) + "A=\""),
+                "padded native key");
+        check(config.contains("[[peer]]\nuri = \"" + peer + "\"\n[[peer]]\nuri = \"" + relay + "\"\n"),
+                "primary and backup bootstrap");
+        checkPorts(config, "tcp", new int[] {47984, 47989, 48010});
+        checkPorts(config, "udp", new int[] {47998, 47999, 48000});
+        check(config.split("\\[\\[port_forward\\]\\]", -1).length == 7, "only six forwarded ports");
+        check(config.contains("[flags]\nno_tun = true\n") && config.contains("p2p_only = true\n"), "P2P without a TUN");
+        check(!config.contains("network_secret") && !config.contains(":47990") && !config.contains("0.0.0.0/0"),
+                "no shared secret, management port or default route");
+        String duplicate = EasyTierStreamForwarding.configuration(
+                AssistedPairingCode.parse(code.replace(relay, peer)), instanceId);
+        check(duplicate.split("\\[\\[peer\\]\\]", -1).length == 2, "deduplicate same bootstrap endpoint");
+        try {
+            EasyTierStreamForwarding.configuration(legacy, instanceId);
+            throw new AssertionError("Legacy invitations cannot start EasyTier");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
+
+    private static void checkPorts(String config, String protocol, int[] ports) {
+        for (int port : ports) {
+            check(config.contains("[[port_forward]]\nproto = \"" + protocol + "\"\n"
+                    + "bind_addr = \"127.0.0.1:" + port + "\"\n"
+                    + "dst_addr = \"10.138.239.1:" + port + "\"\n"), protocol + " forward " + port);
+        }
     }
 
     private static void check(boolean passed, String scenario) {
