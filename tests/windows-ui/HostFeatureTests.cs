@@ -35,6 +35,7 @@ internal static class HostFeatureTests
             throw new Exception("The pairing invitation lacks its EasyTier backup address.");
 
         await TestEasyTierInvitationAsync();
+        await TestEasyTierCredentialClientAsync();
 
         var pinRequest = new Uri("https://localhost:47990/api/pin");
         foreach (var (status, location) in new (int, Uri?)[] {
@@ -121,6 +122,46 @@ internal static class HostFeatureTests
         await MustFail<ArgumentException>(() => Task.FromResult(Invite(pin: "0387&route=0.0.0.0/0")));
         await MustFail<ArgumentException>(() => Task.FromResult(Invite(seed:
             "tcp://" + string.Concat(Enumerable.Repeat(new string('a', 60) + ".", 5)) + "example:11010")));
+    }
+
+    private static async Task TestEasyTierCredentialClientAsync()
+    {
+        const string id = "b1f0c6de-8a4e-4f33-9b1a-0123456789ab";
+        byte[] key = Enumerable.Range(0, 32).Select(value => (byte)value).ToArray();
+        string padded = Convert.ToBase64String(key);
+        string urlSafe = padded.TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        string output = $"{{\"credential_id\":\"{id}\",\"credential_secret\":\"{padded}\"}}";
+        EasyTierCredential issued = EasyTierCredentialClient.ParseGenerated("\r\n" + output + "\n");
+        if (issued.Id != id || issued.Secret != urlSafe)
+            throw new Exception("A valid generated credential was not parsed and canonicalized.");
+        string invitation = HostCode.PairingWithEasyTier(IPAddress.Parse("10.138.239.1"), "0387",
+            new string('a', 24), new string('b', 64), 1796245200, "nnyc-fixture", IPAddress.Parse("10.138.239.2"),
+            issued.Secret, "tcp://bridge.example:11010");
+        if (!invitation.Contains("&credential=" + urlSafe, StringComparison.Ordinal))
+            throw new Exception("The canonicalized credential is not usable in a pairing invitation.");
+
+        foreach (string badId in new[] { "", "bad id", "-option", new string('a', 129), "caf\u00e9" })
+            await MustFail<InvalidDataException>(() => Task.FromResult(
+                EasyTierCredentialClient.ParseGenerated($"{{\"credential_id\":\"{badId}\",\"credential_secret\":\"{padded}\"}}")));
+        foreach (string badKey in new[] { "", "not-base64", new string('A', 42) + "B=", urlSafe,
+            Convert.ToBase64String(new byte[31]), Convert.ToBase64String(new byte[33]), padded[..^1] })
+            await MustFail<InvalidDataException>(() => Task.FromResult(
+                EasyTierCredentialClient.ParseGenerated($"{{\"credential_id\":\"{id}\",\"credential_secret\":\"{badKey}\"}}")));
+        foreach (string malformed in new[] { "", "{", "[]", "{}",
+            $"{{\"credential_id\":\"{id}\"}}", $"{{\"credential_secret\":\"{padded}\"}}" })
+            await MustFail<InvalidDataException>(() => Task.FromResult(
+                EasyTierCredentialClient.ParseGenerated(malformed)));
+
+        string cli = Environment.ProcessPath ?? Path.Combine(Environment.SystemDirectory, "ping.exe");
+        _ = new EasyTierCredentialClient(cli, new IPEndPoint(IPAddress.Loopback, 11010));
+        _ = new EasyTierCredentialClient(cli, new IPEndPoint(IPAddress.IPv6Loopback, 11010));
+        foreach (IPAddress remote in new[] { IPAddress.Parse("192.0.2.1"), IPAddress.Parse("10.0.0.1"), IPAddress.Parse("2001:db8::1") })
+            await MustFail<ArgumentException>(() => Task.FromResult(
+                new EasyTierCredentialClient(cli, new IPEndPoint(remote, 11010))));
+        await MustFail<ArgumentException>(() => Task.FromResult(
+            new EasyTierCredentialClient(cli, new IPEndPoint(IPAddress.Loopback, 0))));
+        await MustFail<ArgumentException>(() => Task.FromResult(
+            new EasyTierCredentialClient("easytier-cli.exe", new IPEndPoint(IPAddress.Loopback, 11010))));
     }
 
     private static void TestInstallerUpgrade()

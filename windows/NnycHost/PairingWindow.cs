@@ -8,9 +8,10 @@ internal sealed class PairingWindow : Form
 {
     private readonly SunshinePairingApi api;
     private readonly string scanPrompt;
-    private readonly string request = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
-    private readonly string pin = RandomNumberGenerator.GetInt32(10000).ToString("D4", CultureInfo.InvariantCulture);
-    private readonly DateTimeOffset expires = DateTimeOffset.UtcNow.AddMinutes(2);
+    private readonly string request;
+    private readonly string pin;
+    private readonly DateTimeOffset expires;
+    private readonly EasyTierPairingInvitation? easyTier;
     private readonly CancellationTokenSource close = new();
     private readonly System.Windows.Forms.Timer poll = new() { Interval = 1000 };
     private readonly StatusLabel status = new() { Text = HostText.Get("PairingScanPrompt") };
@@ -26,9 +27,23 @@ internal sealed class PairingWindow : Form
     private bool deciding;
 
     public PairingWindow(IPAddress address, SunshinePairingApi api, IPAddress? backup = null)
+        : this(api, address, backup, null)
+    {
+    }
+
+    internal PairingWindow(SunshinePairingApi api, EasyTierPairingInvitation invitation)
+        : this(api, null, null, invitation)
+    {
+    }
+
+    private PairingWindow(SunshinePairingApi api, IPAddress? address, IPAddress? backup, EasyTierPairingInvitation? invitation)
     {
         this.api = api;
-        scanPrompt = HostText.Get(backup == null ? "PairingScanPrompt" : "PairingScanEasyTierPrompt");
+        easyTier = invitation;
+        request = invitation?.Request ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        pin = invitation?.Pin ?? RandomNumberGenerator.GetInt32(10000).ToString("D4", CultureInfo.InvariantCulture);
+        expires = invitation?.Expires ?? DateTimeOffset.UtcNow.AddMinutes(2);
+        scanPrompt = HostText.Get(backup == null && invitation == null ? "PairingScanPrompt" : "PairingScanEasyTierPrompt");
         status.Text = scanPrompt;
         Text = HostText.Get("ScanPairingTitle");
         Font = new Font("Segoe UI", 11);
@@ -51,7 +66,8 @@ internal sealed class PairingWindow : Form
         layout.Controls.Add(remaining, 0, 2);
         layout.Controls.Add(actions, 0, 3);
         Controls.Add(layout);
-        string code = HostCode.Pairing(address, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds(), backup);
+        string code = invitation?.Code
+            ?? HostCode.Pairing(address!, pin, request, api.Fingerprint, expires.ToUnixTimeSeconds(), backup);
         copy.Click += (_, _) => {
             if (DateTimeOffset.UtcNow >= expires || qr.Image == null) return;
             try { Clipboard.SetText(code); copy.Text = HostText.Get("Copied"); }
@@ -128,7 +144,10 @@ internal sealed class PairingWindow : Form
             if (!approved)
                 Finish(HostText.Get("PairingDecisionFailed"), retryable: true);
             else if (accept)
+            {
+                easyTier?.MarkApproved();
                 Finish(HostText.Get("PairingAllowed"), result: DialogResult.OK);
+            }
             else
                 Finish(HostText.Get("PairingDenied"));
         }
