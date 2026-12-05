@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$CoreFolder,
-    [string]$TempRoot = [IO.Path]::GetTempPath()
+    [string]$TempRoot = [IO.Path]::GetTempPath(),
+    [switch]$UseAcl
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,16 +81,29 @@ function Get-ReservedTcpPorts([int]$Count) {
 }
 
 $tcpReceiver = [Net.Sockets.TcpListener]::new($loopback, 0)
+$blockedReceiver = [Net.Sockets.TcpListener]::new($loopback, 0)
 try {
     $tcpReceiver.Start()
     $tcpTarget = $tcpReceiver.LocalEndpoint.Port
+    $blockedReceiver.Start()
+    $blockedPort = $blockedReceiver.LocalEndpoint.Port
+    $blockedUdp = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($loopback, 0))
+    $sockets.Add($blockedUdp)
+    $blockedUdpPort = $blockedUdp.Client.LocalEndPoint.Port
+    $blockedInbound = $blockedUdp.ReceiveAsync()
     $udpReceiver = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($loopback, 0))
     $sockets.Add($udpReceiver)
     $udpTarget = $udpReceiver.Client.LocalEndPoint.Port
-    $ingress, $hostRpc, $clientRpc, $tcpBind = Get-ReservedTcpPorts 4
+    $ingress, $hostRpc, $clientRpc, $tcpBind, $blockedBind = Get-ReservedTcpPorts 5
     $udpReservation = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($loopback, 0))
-    try { $udpBind = $udpReservation.Client.LocalEndPoint.Port }
-    finally { $udpReservation.Dispose() }
+    $udpBlockReservation = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($loopback, 0))
+    try {
+        $udpBind = $udpReservation.Client.LocalEndPoint.Port
+        $udpBlockBind = $udpBlockReservation.Client.LocalEndPoint.Port
+    } finally {
+        $udpReservation.Dispose()
+        $udpBlockReservation.Dispose()
+    }
     $routes = @"
 [[peer]]
 uri = "tcp://127.0.0.1:$ingress"
@@ -101,11 +115,22 @@ dst_addr = "$($hostIp):$tcpTarget"
 proto = "udp"
 bind_addr = "127.0.0.1:$udpBind"
 dst_addr = "$($hostIp):$udpTarget"
+[[port_forward]]
+proto = "tcp"
+bind_addr = "127.0.0.1:$blockedBind"
+dst_addr = "$($hostIp):$blockedPort"
+[[port_forward]]
+proto = "udp"
+bind_addr = "127.0.0.1:$udpBlockBind"
+dst_addr = "$($hostIp):$blockedUdpPort"
 "@
 
     $membership = 'network_secret = "' + $secret + '"'
     $store = 'credential_file = "' + $credentialPath + '"'
-    $hostProcess = Start-TestCore 'nnyc-test-host' $hostRpc (Write-TestConfig 'nnyc-test-host' $hostIp ('"tcp://127.0.0.1:' + $ingress + '"') '' $membership $store) @('--secure-mode','true','--local-private-key',$private)
+
+    $allow = @('--secure-mode','true','--local-private-key',$private)
+    if($UseAcl){$allow += @('--tcp-whitelist', $tcpTarget, '--udp-whitelist', $udpTarget)}
+    $hostProcess = Start-TestCore 'nnyc-test-host' $hostRpc (Write-TestConfig 'nnyc-test-host' $hostIp ('"tcp://127.0.0.1:' + $ingress + '"') '' $membership $store) $allow
     $ready = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($hostProcess.HasExited) { throw 'The test host exited before its RPC was available.' }
@@ -161,10 +186,29 @@ dst_addr = "$($hostIp):$udpTarget"
     $null = $udpReceiver.Send($packet.Buffer, $packet.Buffer.Length, $packet.RemoteEndPoint)
     $back = $udp.ReceiveAsync().WaitAsync($timeout).GetAwaiter().GetResult().Buffer
     if ([Convert]::ToHexString($back) -cne [Convert]::ToHexString($payload)) { throw 'UDP echo bytes differ.' }
+
     'PASS UDP no-TUN forwarding'
+    $blockedClient = [Net.Sockets.TcpClient]::new()
+    $sockets.Add($blockedClient)
+    $null=$blockedClient.ConnectAsync($loopback, $blockedBind).WaitAsync($timeout).GetAwaiter().GetResult()
+    $blockedClient.GetStream().Write($payload,0,$payload.Length)
+    $otherUdp = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new($loopback, 0))
+    $sockets.Add($otherUdp)
+    $otherUdp.Connect($loopback, $udpBlockBind)
+    $null=$otherUdp.Send($payload,$payload.Length)
+    Start-Sleep -Milliseconds 1500
+    $tcpReached=$blockedReceiver.Pending()
+    $udpReached=$blockedInbound.IsCompletedSuccessfully
+    if ($tcpReached -eq $UseAcl.IsPresent -or $udpReached -eq $UseAcl.IsPresent){
+        throw "ACL outcome disagreed with control. ACL=$UseAcl TCP=$tcpReached UDP=$udpReached"
+    }
+    if($UseAcl){'PASS ACL excludes distinct host TCP and UDP ports'}
+    else {'PASS control confirms the test can reach both extra host ports'}
+
 } finally {
     foreach ($socket in $sockets) { $socket.Dispose() }
     $tcpReceiver.Stop()
+    $blockedReceiver.Stop()
     foreach ($process in $processes) {
         if (!$process.HasExited) { Stop-Process -InputObject $process -ErrorAction SilentlyContinue }
         $null = $process.WaitForExit(3000)
