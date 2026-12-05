@@ -33,6 +33,24 @@ android {
     // contain it.
     sourceSets {
         debug {
+            def easyTierNative = project.findProperty('nnycEasyTierNativeDir')
+            if (easyTierNative) {
+                def nativeDir = project.file(easyTierNative.toString())
+                def nativeLibraries = new File(nativeDir, 'jniLibs')
+                def nativeAssets = new File(nativeDir, 'assets')
+                def expectedLibraries = [
+                        new File(nativeLibraries, 'arm64-v8a/libeasytier_ffi.so'),
+                        new File(nativeLibraries, 'arm64-v8a/libeasytier_android_jni.so')
+                ]
+                def notice = new File(nativeAssets, 'EasyTier-Native-LICENSE.txt')
+                if (project.fileTree(nativeLibraries).files != expectedLibraries.toSet() ||
+                        project.fileTree(nativeAssets).files != [notice].toSet()) {
+                    throw new GradleException('Expected the two EasyTier ARM64 libraries and their native licence in the build output.')
+                }
+                jniLibs.srcDir(nativeLibraries)
+                assets.srcDir(nativeAssets)
+            }
+
             def easyTierAssets = project.findProperty('nnycEasyTierAssets')
             if (easyTierAssets) {
                 def easyTierAssetsDir = project.file(easyTierAssets.toString())

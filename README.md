@@ -83,6 +83,8 @@ Android EasyTier ARM64 原生库可在 Linux 或 WSL 使用固定版本上游源
 bash tools/build-easytier-android.sh /path/to/EasyTier-2.6.4 /path/to/android-ndk-r29 /path/to/output
 ```
 
+构建 Android 调试 APK 时传入 `-PnnycEasyTierNativeDir=<输出目录>`，即可把 ARM64 原生库和许可证编入同一个 APK。此选项用于验证内嵌组网，配对时启动 Android VPN 的流程仍在开发。
+
 回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。构建 Windows 安装包时会把 `AndroidDev/starter-screensavers/` 中的图片编入初始图库。
 
 ## 上游与许可证

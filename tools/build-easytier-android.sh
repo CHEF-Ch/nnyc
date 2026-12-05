@@ -12,7 +12,7 @@ mkdir -p "$3"
 output=$(realpath "$3")
 cargo_target=$(realpath -m "${CARGO_TARGET_DIR:-$output/cargo-target}")
 llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-abi_output="$output/arm64-v8a"
+abi_output="$output/jniLibs/arm64-v8a"
 
 test -f "$source_dir/Cargo.lock"
 test -f "$source_dir/LICENSE"
@@ -41,11 +41,11 @@ built="$cargo_target/aarch64-linux-android/debug"
 cargo +1.95 rustc --locked --target aarch64-linux-android -p easytier-android-jni -- \
     -L "native=$built" -l dylib=easytier_ffi
 
-mkdir -p "$abi_output"
+mkdir -p "$abi_output" "$output/assets"
 for library in libeasytier_ffi.so libeasytier_android_jni.so; do
     "$llvm/llvm-strip" --strip-debug -o "$abi_output/$library" "$built/$library"
     "$llvm/llvm-readelf" -h "$abi_output/$library" | grep -E 'Class:|Machine:'
 done
 "$llvm/llvm-readelf" -d "$abi_output/libeasytier_android_jni.so" | grep -F '[libeasytier_ffi.so]'
-cp "$source_dir/LICENSE" "$output/EasyTier-LICENSE.txt"
+cp "$source_dir/LICENSE" "$output/assets/EasyTier-Native-LICENSE.txt"
 sha256sum "$abi_output"/libeasytier_*.so
