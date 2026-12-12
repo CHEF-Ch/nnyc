@@ -133,7 +133,7 @@ internal static partial class HostCode
     }
 
     internal static string PairingWithEasyTier(IPAddress address, string pin, string request, string fingerprint,
-        long expiry, string network, IPAddress client, string credential, string peer, string? relay = null)
+        long expiry, string network, IPAddress client, string credential, string peer, string? relay = null, IPAddress? direct = null)
     {
         if (!VirtualHost(address) || !VirtualHost(client) || client.Equals(address) || !SameSubnet(address, client))
             throw new ArgumentException("EasyTier hosts must be usable, distinct addresses on one private /24.", nameof(client));
@@ -148,6 +148,14 @@ internal static partial class HostCode
             throw new ArgumentException("Malformed PIN, request, certificate fingerprint or expiry.");
         string code = $"{Format(address)[..^2]}v4?{fields}&network={network}&client={client}&credential={credential}&peer={peer}";
         if (relay != null) code += $"&relay={relay}";
+        if (direct?.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var bytes = direct.GetAddressBytes();
+            if (bytes[0] is 0 or 127 or >= 224 || bytes[0] == 169 && bytes[1] == 254)
+                throw new ArgumentException("Unusable direct address.", nameof(direct));
+            string combined = code.Replace("/v4?", "/v5?", StringComparison.Ordinal) + $"&direct={direct}";
+            if (combined.Length <= 512) code = combined;
+        }
         if (code.Length > 512) throw new ArgumentException("The invitation exceeds the pairing QR payload.", nameof(peer));
         return code;
     }
@@ -167,7 +175,7 @@ internal static partial class HostCode
         return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
     }
 
-    private static bool ValidPeer(string value) =>
+    internal static bool ValidPeer(string value) =>
         EasyTierPeer().IsMatch(value) && Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) &&
         uri.Host.Length != 0 && uri.Port is >= 1 and <= 65535;
 
@@ -194,6 +202,8 @@ internal sealed class HostWindow : Form
     private readonly Button refresh = new() { Text = HostText.Get("RefreshAddress"), AutoSize = true, MinimumSize = new Size(82, 44) };
     private readonly Button forget = new() { Text = HostText.Get("ForgetLogin"), AutoSize = true };
     private bool showingAddressCode;
+    private readonly CheckBox includeNetwork = new()
+        { Text = "同时授权跨网连接", AutoSize = true, Margin = new Padding(6, 13, 8, 3) };
 
     private readonly CancellationTokenSource closed = new();
     private bool refreshing;
@@ -202,11 +212,13 @@ internal sealed class HostWindow : Form
     private bool pairingActive;
     private readonly bool existingLogin;
     private AddressOption? manualSelection;
+    private DeviceToolsWindow? toolWindow;
     private SunshinePairingApi? pairingApi;
     private readonly SunshineLoginStore savedLogin = new();
 
     internal HostWindow(bool existingLogin = false)
     {
+        ManagedNetwork.BeginHostSession();
         this.existingLogin = existingLogin;
         Text = HostText.Get("HostWindowTitle");
         windowIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -231,7 +243,7 @@ internal sealed class HostWindow : Form
         };
         var controls = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         var toggleCode = new Button { Text = HostText.Get("ShowAddressCode"), AutoSize = true, MinimumSize = new Size(126, 44) };
-        controls.Controls.AddRange([pairing, toggleCode, refresh]);
+        controls.Controls.AddRange([pairing, includeNetwork, refresh]);
         var easytier = new Button { Text = HostText.Get("EasyTierOpen"), AutoSize = true, MinimumSize = new Size(100, 44) };
         easytier.Click += async (_, _) =>
         {
@@ -257,8 +269,12 @@ internal sealed class HostWindow : Form
             { if (!IsDisposed) hostStatus.Text = HostText.Format("EasyTierOpenFailed", e.Message); }
             finally { if (!IsDisposed) easytier.Enabled = true; }
         };
-        controls.Controls.Add(easytier);
 
+        var embedded = new Button { Text = "组网管理", AutoSize = true, MinimumSize = new Size(100,44) };
+        controls.Controls.Add(embedded);
+        embedded.Click += (_, _) => ShowNetwork(false);
+        var more = new Button { Text = "高级选项", AutoSize = true, MinimumSize = new Size(100,44) };
+        controls.Controls.Add(more);
         var codePane = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
         var codeHint = new Label
         {
@@ -277,8 +293,36 @@ internal sealed class HostWindow : Form
             using var dialog = new FirewallWindow((addresses.SelectedItem as AddressOption)?.Address);
             dialog.ShowDialog(this);
         };
-        actions.Controls.AddRange([copy, manualPairing, forget, tools, firewall]);
-        DeviceToolsWindow? toolWindow = null;
+        var diagnose = new Button { Text = "检查配对", AutoSize = true };
+        diagnose.Click += async (_, _) => {
+            diagnose.Enabled = false;
+            string report;
+            try {
+                report = await Task.Run(() => DeviceToolsIdentity.PairingReport(DeviceToolsIdentity.SunshineStatePath()));
+            } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                    or InvalidOperationException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException
+                    or ArgumentException) {
+                report = "无法读取 Sunshine 配对记录，请检查安装状态和文件权限。";
+            }
+            if (!IsDisposed) {
+                diagnose.Enabled = true;
+                MessageBox.Show(this, report, "检查配对", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        };
+        actions.Controls.AddRange([tools, diagnose, firewall, copy, manualPairing, toggleCode, easytier, forget]);
+        toggleCode.Visible = manualPairing.Visible = easytier.Visible = forget.Visible = false;
+        more.Click += (_, _) => {
+            bool expanded = !manualPairing.Visible;
+            toggleCode.Visible = manualPairing.Visible = easytier.Visible = forget.Visible = expanded;
+            more.Text = expanded ? "收起高级选项" : "高级选项";
+            if (!expanded && showingAddressCode) {
+                showingAddressCode = false;
+                toggleCode.Text = HostText.Get("ShowAddressCode");
+                codeHint.Visible = true;
+                picture.Visible = code.Visible = copy.Visible = false;
+                UpdateCode();
+            }
+        };
         DeviceToolsWindow? GetDeviceTools()
         {
             if (toolWindow is { IsDisposed: false }) return toolWindow;
@@ -320,7 +364,11 @@ internal sealed class HostWindow : Form
 
         addresses.AccessibleName = HostText.Get("HostAddress");
         code.AccessibleName = HostText.Get("ConnectionCode");
-        addresses.SelectedIndexChanged += (_, _) => UpdateCode();
+        addresses.SelectedIndexChanged += (_, _) =>
+        {
+            UpdateCode();
+            RebindTools();
+        };
         addresses.SelectionChangeCommitted += (_, _) => manualSelection = addresses.SelectedItem as AddressOption;
         refresh.Click += async (_, _) => await RefreshAddressesAsync();
         copy.Click += (_, _) => {
@@ -333,7 +381,11 @@ internal sealed class HostWindow : Form
             if (useInvitation ? !pairing.Enabled || selected == null : !manualPairing.Enabled) return;
             pairingActive = true;
             UpdateActions();
-            try { await OpenPairingAsync(useInvitation ? selected!.Address : null); }
+            try {
+                if (useInvitation && includeNetwork.Checked && !ManagedNetwork.Current.Running)
+                    ShowNetwork(true);
+                else await OpenPairingAsync(useInvitation ? selected!.Address : null);
+            }
             finally {
                 pairingActive = false;
                 if (!IsDisposed) UpdateActions();
@@ -356,13 +408,47 @@ internal sealed class HostWindow : Form
         };
         pairing.Click += async (_, _) => await PairAsync(true);
         AcceptButton = pairing;
-        FormClosed += (_, _) => closed.Cancel();
+        FormClosed += (_, _) => { closed.Cancel(); ManagedNetwork.Current.Dispose(); };
         code.Visible = copy.Visible = false;
         Shown += async (_, _) =>
         {
             await RefreshAddressesAsync();
             if (!IsDisposed) GetDeviceTools()?.EnableTools();
+            if (!IsDisposed && ManagedNetwork.Current.Enabled) {
+                try { await ManagedNetwork.Current.StartAsync(ManagedNetwork.Discovery,closed.Token); }
+                catch (Exception) { if(!IsDisposed) hostStatus.Text="内嵌组网未恢复，请打开内嵌组网检查连接。"; }
+            }
         };
+    }
+
+    private void ShowNetwork(bool combined)
+    {
+        NetworkWindow? panel = null;
+        using var dialog = new NetworkWindow(async () => {
+            var api = await GetPairingApiAsync(panel!, closed.Token);
+            if (api != null && !panel!.IsDisposed)
+                await ShowNetworkInvitationAsync(panel, api, combined);
+        });
+        panel = dialog;
+        dialog.ShowDialog(this);
+    }
+
+    private async Task<DialogResult> ShowNetworkInvitationAsync(Form owner, SunshinePairingApi api, bool combined)
+    {
+        if (toolWindow?.TunnelAvailable != true) {
+            MessageBox.Show(owner, "请先启用设备工具并确认本机 48091 端口可用。");
+            return DialogResult.Cancel;
+        }
+        DialogResult result;
+        do {
+            var network = ManagedNetwork.Current;
+            await using var invitation = await network.InviteAsync(api.Fingerprint, closed.Token,
+                combined ? network.DirectAddress : null);
+            if (owner.IsDisposed) return DialogResult.Cancel;
+            using var dialog = new PairingWindow(api, invitation);
+            result = dialog.ShowDialog(owner);
+        } while (result == DialogResult.Retry && !closed.IsCancellationRequested);
+        return result;
     }
 
     private async Task OpenPairingAsync(IPAddress? address)
@@ -386,7 +472,9 @@ internal sealed class HostWindow : Form
                 }
 
                 hostStatus.Text = HostText.Get("LocalSunshineConnected");
-                do
+                if (includeNetwork.Checked)
+                    result = await ShowNetworkInvitationAsync(this, api, true);
+                else do
                 {
                     var route = EasyTierRoute.Find(address);
                     IPAddress? backup = route != null && !route.Address.Equals(address) && FirewallAccess.IsEasyTierAllowed(route)
@@ -401,7 +489,7 @@ internal sealed class HostWindow : Form
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
             or System.Security.Cryptography.CryptographicException or OperationCanceledException or System.Text.Json.JsonException
-            or System.Runtime.InteropServices.COMException)
+            or System.Runtime.InteropServices.COMException or InvalidOperationException or TimeoutException or ArgumentException)
         {
             if (!IsDisposed) hostStatus.Text = HostText.Format("PairingFailedWithDetails", e.Message);
         }
@@ -528,6 +616,7 @@ internal sealed class HostWindow : Form
     {
         bool idle = !refreshing && !pairingActive;
         refresh.Enabled = idle;
+        includeNetwork.Enabled = idle;
         addresses.Enabled = idle && addresses.Items.Count != 0;
         copy.Enabled = idle && addresses.SelectedItem is AddressOption;
         forget.Enabled = !pairingActive;
@@ -550,6 +639,15 @@ internal sealed class HostWindow : Form
             using var image = Image.FromStream(png);
             picture.Image = new Bitmap(image);
         }
+    }
+
+    private void RebindTools()
+    {
+        if (toolWindow is not { IsDisposed: false } || addresses.SelectedItem is not AddressOption selected) return;
+        if (toolWindow.TryRebind(selected.Address, out string? reason)) return;
+        var prior = addresses.Items.OfType<AddressOption>().FirstOrDefault(o=>o.Address.Equals(toolWindow.Address));
+        if (prior != null) addresses.SelectedItem = prior;
+        hostStatus.Text = reason ?? HostText.Get("ToolsAddressPrivacyActive");
     }
 
     protected override void Dispose(bool disposing)

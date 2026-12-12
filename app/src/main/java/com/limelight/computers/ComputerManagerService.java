@@ -6,7 +6,6 @@ import java.io.StringReader;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,6 +18,7 @@ import com.limelight.discovery.DiscoveryService;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.preferences.HostFallbackAddress;
+import com.limelight.preferences.ManagedTunnel;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -262,6 +262,25 @@ public class ComputerManagerService extends Service {
             return ComputerManagerService.this.addComputerBlocking(fakeDetails);
         }
 
+        public boolean addComputerBlocking(ComputerDetails details, String expectedUuid) throws InterruptedException {
+            return ComputerManagerService.this.addComputerBlocking(details, expectedUuid);
+        }
+
+        public boolean savePairing(String uuid, java.security.cert.X509Certificate certificate) {
+            if (certificate == null || !getLocalDatabaseReference()) return false;
+            try {
+                synchronized (pollingTuples) {
+                    ComputerDetails target = getComputer(uuid);
+                    if (target == null || !dbManager.savePairing(uuid, certificate)) return false;
+                    target.serverCert = certificate;
+                    target.state = ComputerDetails.State.UNKNOWN;
+                    return true;
+                }
+            } finally {
+                releaseLocalDatabaseReference();
+            }
+        }
+
         public void removeComputer(ComputerDetails computer) {
             ComputerManagerService.this.removeComputer(computer);
         }
@@ -468,11 +487,17 @@ public class ComputerManagerService extends Service {
     }
 
     public boolean addComputerBlocking(ComputerDetails fakeDetails) throws InterruptedException {
+        return addComputerBlocking(fakeDetails, null);
+    }
+
+    private boolean addComputerBlocking(ComputerDetails fakeDetails, String expectedUuid) throws InterruptedException {
         // Block while we try to fill the details
 
         // We cannot use runPoll() here because it will attempt to persist the state of the machine
         // in the database, which would be bad because we don't have our pinned cert loaded yet.
         if (pollComputer(fakeDetails)) {
+            // The first probe is read-only. Validate a targeted scan BEFORE runPoll writes the row.
+            if (expectedUuid != null && !expectedUuid.equals(fakeDetails.uuid)) return false;
             // See if we have record of this PC to pull its pinned cert
             synchronized (pollingTuples) {
                 for (PollingTuple tuple : pollingTuples) {
@@ -485,7 +510,8 @@ public class ComputerManagerService extends Service {
 
             // Poll again, possibly with the pinned cert, to get accurate pairing information.
             // This will insert the host into the database too.
-            runPoll(fakeDetails, true, 0);
+            try { runPoll(fakeDetails, true, 0); }
+            finally { fakeDetails.addingViaTunnel = false; }
         }
 
         // If the machine is reachable, it was successful
@@ -509,6 +535,7 @@ public class ComputerManagerService extends Service {
         // Remove it from the database
         dbManager.deleteComputer(computer);
         HostFallbackAddress.save(this, computer.uuid, null);
+        ManagedTunnel.forget(this, computer.uuid);
 
         synchronized (pollingTuples) {
             // Remove the computer from the computer list
@@ -543,121 +570,10 @@ public class ComputerManagerService extends Service {
         }
     }
 
-    private ComputerDetails tryPollIp(ComputerDetails details, ComputerDetails.AddressTuple address) {
-        try {
-            // If the current address's port number matches the active address's port number, we can also assume
-            // the HTTPS port will also match. This assumption is currently safe because Sunshine sets all ports
-            // as offsets from the base HTTP port and doesn't allow custom HttpsPort responses for WAN vs LAN.
-            boolean portMatchesActiveAddress = details.state == ComputerDetails.State.ONLINE &&
-                    details.activeAddress != null && address.port == details.activeAddress.port;
-
-            NvHTTP http = new NvHTTP(address, portMatchesActiveAddress ? details.httpsPort : 0, idManager.getUniqueId(), details.serverCert,
-                    PlatformBinding.getCryptoProvider(ComputerManagerService.this));
-
-            // If this PC is currently online at this address, extend the timeouts to allow more time for the PC to respond.
-            boolean isLikelyOnline = details.state == ComputerDetails.State.ONLINE && address.equals(details.activeAddress);
-
-            ComputerDetails newDetails = http.getComputerDetails(isLikelyOnline);
-
-            // Check if this is the PC we expected
-            if (newDetails.uuid == null) {
-                LimeLog.severe("Polling returned no UUID!");
-                return null;
-            }
-            // details.uuid can be null on initial PC add
-            else if (details.uuid != null && !details.uuid.equals(newDetails.uuid)) {
-                // We got the wrong PC!
-                LimeLog.info("Polling returned the wrong PC!");
-                return null;
-            }
-
-            return newDetails;
-        } catch (XmlPullParserException e) {
-            e.printStackTrace();
-            return null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    private static class ParallelPollTuple {
-        public ComputerDetails.AddressTuple address;
-        public ComputerDetails existingDetails;
-
-        public boolean complete;
-        public Thread pollingThread;
-        public ComputerDetails returnedDetails;
-
-        public ParallelPollTuple(ComputerDetails.AddressTuple address, ComputerDetails existingDetails) {
-            this.address = address;
-            this.existingDetails = existingDetails;
-        }
-
-        public void interrupt() {
-            if (pollingThread != null) {
-                pollingThread.interrupt();
-            }
-        }
-    }
-
-    private void startParallelPollThread(ParallelPollTuple tuple, HashSet<ComputerDetails.AddressTuple> uniqueAddresses) {
-        // Don't bother starting a polling thread for an address that doesn't exist
-        // or if the address has already been polled with an earlier tuple
-        if (tuple.address == null || !uniqueAddresses.add(tuple.address)) {
-            tuple.complete = true;
-            tuple.returnedDetails = null;
-            return;
-        }
-
-        tuple.pollingThread = new Thread() {
-            @Override
-            public void run() {
-                ComputerDetails details = tryPollIp(tuple.existingDetails, tuple.address);
-
-                synchronized (tuple) {
-                    tuple.complete = true; // Done
-                    tuple.returnedDetails = details; // Polling result
-
-                    tuple.notify();
-                }
-            }
-        };
-        tuple.pollingThread.setName("Parallel Poll - "+tuple.address+" - "+tuple.existingDetails.name);
-        tuple.pollingThread.start();
-    }
-
-    private ComputerDetails parallelPollPc(ComputerDetails details) throws InterruptedException {
-        // Probe in parallel, then keep the original route preference ahead of the configured backup.
-        ParallelPollTuple[] routes = {
-                new ParallelPollTuple(details.localAddress, details),
-                new ParallelPollTuple(details.manualAddress, details),
-                new ParallelPollTuple(details.remoteAddress, details),
-                new ParallelPollTuple(details.ipv6Address, details),
-                new ParallelPollTuple(HostFallbackAddress.read(this, details.uuid), details)
-        };
-
-        HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new HashSet<>();
-        try {
-            for (ParallelPollTuple route : routes) startParallelPollThread(route, uniqueAddresses);
-            for (ParallelPollTuple route : routes) {
-                synchronized (route) {
-                    while (!route.complete) route.wait();
-                    if (route.returnedDetails != null) {
-                        route.returnedDetails.activeAddress = route.address;
-                        return route.returnedDetails;
-                    }
-                }
-            }
-            return null;
-        } finally {
-            for (ParallelPollTuple route : routes) route.interrupt();
-        }
-    }
-
     private boolean pollComputer(ComputerDetails details) throws InterruptedException {
         // Poll all addresses in parallel to speed up the process
         LimeLog.info("Starting parallel poll for "+details.name+" ("+details.localAddress +", "+details.remoteAddress +", "+details.manualAddress+", "+details.ipv6Address+")");
-        ComputerDetails polledDetails = parallelPollPc(details);
+        ComputerDetails polledDetails = ConnectionRoutes.resolve(this, details, idManager.getUniqueId(), false);
         LimeLog.info("Parallel poll for "+details.name+" returned address: "+details.activeAddress);
 
         if (polledDetails != null) {

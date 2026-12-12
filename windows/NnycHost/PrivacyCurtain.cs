@@ -21,6 +21,8 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
 
     internal bool CanObserveLock { get; set; }
 
+    internal bool InUse => streamLease || windows.Count != 0;
+
     internal async Task<string> DispatchAsync(string operation, string? session, CancellationToken token)
     {
         await operations.WaitAsync(token);

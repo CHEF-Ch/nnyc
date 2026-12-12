@@ -6,12 +6,28 @@ using NnycHost;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--pad", var serial, "join" or "resume" or "stream" or "handoff" or "combined" or "recover" or "endurance" or "revoke-test"] && System.Text.RegularExpressions.Regex.IsMatch(serial, @"^[A-Za-z0-9_-]+$")) {
+            TunnelAcceptance.RunAsync(serial, args[2]).GetAwaiter().GetResult();
+            return;
+        }
+        ManagedNetwork.Current.Dispose();
+        ManagedNetwork.BeginHostSession();
+        if (ManagedNetwork.Current.Running) throw new Exception("Host session retained a stale core.");
         HostFeatureTests.RunAsync().GetAwaiter().GetResult();
         DeviceToolsTests.RunAsync().GetAwaiter().GetResult();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        using (var tool = new DeviceToolsWindow(IPAddress.Loopback))
+        {
+            string folder = tool.Folder;
+            if (!tool.TryRebind(IPAddress.Parse("127.0.0.2"), out _))
+                throw new Exception("Paused device tools rejected an address rebind");
+            if (!tool.Address.Equals(IPAddress.Parse("127.0.0.2")) || tool.Folder != folder)
+                throw new Exception("Device tools rebind lost its address or selected folder");
+        }
+        Console.WriteLine("PASS paused device tools rebind their address without losing the folder.");
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             Console.WriteLine(PrivacyCurtain.VerifyCaptureExclusion()
                 ? "PASS Windows accepted capture exclusion for the privacy window."

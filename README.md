@@ -18,9 +18,19 @@ nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合
 
 管理界面端口不在放行范围内。设备工具使用 TCP `48091`。校园网限制仍以学校的网络管理规定为准。
 
-### EasyTier 备用连接
+### 内嵌 EasyTier 与统一扫码（Windows 0.4.0、Android 0.4.1 预览）
 
-1. Windows 在整合安装器里勾选「安装 EasyTier」，或在「允许控制本机」页面点击 EasyTier。Android 在「设置 → 高级 → EasyTier」从随附的 ARM64 安装包安装，随后按 Android 提示授权 VPN。
+1. 普通配对直接点「开始扫码配对」。需要跨网时，先选择手机可访问的地址，保持设备工具运行，勾选「同时授权跨网连接」再点「开始扫码配对」。第一次使用时检查引导节点，确认可信后点「扫码组网」。此构建的测试节点为 `tcp://dreamlife.indevs.in:11010`，由第三方维护，可在首次启动前替换。
+2. 用 ARM64 Android 端「添加设备」扫描两分钟有效的邀请。在电脑上核对请求并允许。新设备先完成 Sunshine 配对，已配对设备优先核验证书和主机 ID，复用已有配对。长期组网授权通过设备工具的双向 TLS 连接交付。请勿分享邀请或电脑上的 `%LOCALAPPDATA%\nnyc\network` 配置。
+3. 新版组合邀请优先验证直连 IPv4 地址。地址不可用时尝试通过 EasyTier 建立连接。旧版组网邀请、IPv6 和超长组合邀请仍使用原引导流程。旧版 Android 不支持组合邀请，请使用普通配对或「组网管理 → 扫码组网」。跨网时两端需要能访问引导节点。
+4. 串流优先直连。直连不受备用通道画质限制。备用转发上限为 720p、30 帧和 3 Mbps。浮窗「重连」会重新探测路径，直连成功后释放备用转发。连接已经断开时请从设备列表重新打开桌面。
+5. 「组网管理」中可刷新路径或撤销授权。撤销会重启内嵌核心，不影响 Sunshine 的配对记录。电脑关闭主机窗口后核心退出，下次打开自动恢复。授权期限一年。Android 目前仅保存最近登记的内嵌主机，替换前请在原电脑撤销旧授权。
+
+Android 0.4.1 修复应用内备用转发的高丢帧问题。已在原有配对的 ARM64 平板验证组合邀请识别、已有授权恢复、持续串流和浮窗重连切回直连。此次使用测试程序读取二维码图像，未重置设备。新设备首次配对、相机实扫和实际切换 Wi-Fi 仍需单独验证。
+
+### 独立 EasyTier 备用连接（可选）
+
+1. 使用内嵌组网无需另装 EasyTier 或开启 Android 系统 VPN。手动组网可从 Windows「高级选项 → 独立 EasyTier」和 Android「设置 → 高级 → 独立 EasyTier」打开已安装的应用或访问下载页。0.4.0 预览包默认不附带独立安装器。
 2. 两端在 EasyTier 中加入同一个虚拟网络。Windows 在「允许控制本机 → 防火墙」点击「授权 EasyTier 串流」，确认管理员授权。nnyc 会根据检测到的 EasyTier 网卡和网段配置 Sunshine 规则。若有多个 EasyTier 地址，可先从主机地址列表选择目标。
 3. Windows 以校园地址生成配对邀请。用 Android nnyc 扫码后，应用会在 Sunshine 配对确认并核对证书后保存备用地址。已配对设备可以从首页「添加设备」扫码刷新备用地址。校园网探测不可达时，nnyc 才使用备用地址。
 
@@ -28,19 +38,12 @@ nnyc 是一个远程桌面和游戏串流整合包，主要工作是安装整合
 
 随附组件使用 [EasyTier 2.6.4](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4)，对应源码及许可见 [上游源码](https://github.com/EasyTier/EasyTier/tree/v2.6.4) 和 [LGPL-3.0](https://github.com/EasyTier/EasyTier/blob/v2.6.4/LICENSE)。组网地址可达性取决于两端的 EasyTier 配置以及网络连通性。备用路径可用时，nnyc 继续使用 Sunshine 与 Moonlight 的原有串流协议。
 
-### 开发目标：首次配对自动组网
-
-以下为开发目标，尚未实现。
-
-- Windows 与 Android 的 nnyc 直接管理 EasyTier，Android 用户只需安装一个应用。
-- 同一份一次性配对邀请同时完成私有组网：nnyc 创建凭据、登记已批准的控制器并保存配置，用户只需扫码并确认系统弹窗。
-- 优先走校园网直连；两端都不可达时，需要一台已授权的可达节点负责引导。连接方式按实际诊断报告直连或中继，无法建立路径时说明缺少的环节。
-- 组网配置在重启后保留，并可移除控制器成员。
-
 ### 扫码、PIN 与设备管理
 
+- 已配对的设备直接打开桌面。若手机在主机允许后提示授权失败，请先停止重复配对，在 Windows 主机页点击「检查配对」。此功能只读本机记录并列出重复或已停用的设备。核对设备后再决定是否需要处理，避免误删其他设备。
+
 - 在 Windows 点击「开始扫码配对」生成两分钟有效的邀请。在 Android 扫描二维码或粘贴邀请，再在电脑的邀请窗口点「允许」。已添加但尚未配对的主机可直接从「使用配对邀请」打开相机。普通地址码用于添加地址。
-- 使用数字 PIN 时，先在 Android 点主机并打开「使用数字 PIN」，再在 Windows 点「输入控制端 PIN」。窗口会等待请求，核对设备后输入 Android 显示的四位 PIN。
+- 使用数字 PIN 时，先在 Android 点主机并打开「使用数字 PIN」，再在 Windows 点「高级选项 → 输入控制端 PIN」。窗口会等待请求，核对设备后输入 Android 显示的四位 PIN。
 - Windows 可以从主机地址选择器选用有线、Wi‑Fi、IPv6 或 VPN 地址。已有配对的另一台设备可在原控制端断开后恢复串流。
 - 如已有 Sunshine 服务的公开证书无法读取，可由管理员把公开 `cacert.pem` 导出到 `%LOCALAPPDATA%\nnyc\sunshine-public-cert.pem`。nnyc 会核对证书再调用本机管理接口。
 
@@ -75,15 +78,15 @@ Windows 的框架依赖构建需要 .NET 8 Desktop Runtime。打包集成安装�
 
 制作随附中山大学校园网预设的公开 Windows 安装包时，传入 `-CampusFirewallPreset <名单文件路径>`，并在 `AndroidDev/starter-screensavers/` 放入两张初始屏保。名单为逗号或换行分隔的 IPv4 地址或网段。打包脚本会先检查名单和两张屏保是否已编入安装包，通过后才输出文件。预设需要在 Windows 主机页主动载入并经管理员授权保存。
 
-Windows 内嵌组网的开发构建可传入 `-EasyTierCoreZip <EasyTier 2.6.4 Windows x64 官方核心 ZIP 路径>`。安装包校验归档后，可以用 `--prepare-easytier-core <绝对目录>` 提取并校验核心和诊断工具。这是自动组网的构建入口，首次扫码组网仍在开发。
+Windows 内嵌组网的开发构建可传入 `-EasyTierCoreZip <EasyTier 2.6.4 Windows x64 官方核心 ZIP 路径>`。安装包校验归档后，可以用 `--prepare-easytier-core <绝对目录>` 提取并校验核心和诊断工具。主机窗口首次启动组网时会自动提取和校验内嵌核心。
 
-Android EasyTier ARM64 原生库可在 Linux 或 WSL 使用固定版本上游源码构建。准备 Rust 1.95 的 `aarch64-linux-android` 目标、Linux NDK r29 和 `protoc`，再运行以下命令。输出包括两个 JNI 运行所需的 ARM64 库和 EasyTier 许可证。此构建用于内嵌组网验证。脚本会在源码副本内应用设备凭据模式补丁，保留 Android 配置中无主网络密码的独立凭据身份。
+Android EasyTier ARM64 原生库可在 Linux 或 WSL 使用固定版本上游源码构建。准备 Rust 1.95 的 `aarch64-linux-android` 目标、Linux NDK r29 和 `protoc`，再运行以下命令。输出包括两个 JNI 运行所需的 ARM64 库和 EasyTier 许可证。使用 `-PnnycEasyTierNativeDir=<目录>` 构建 Android 调试包，目录需包含 `jniLibs/arm64-v8a/` 下的两个原生库和 `assets/EasyTier-Native-LICENSE.txt`。普通回归构建不包含这些外部资产。脚本在源码副本中应用设备凭据和 UDP 接收队列补丁。Android 0.4.1 需重新生成原生库，旧版库的 8 KiB 接收队列无法稳定容纳突发视频帧。更新后为 256 KiB、256 个数据报槽位。仅应用内转发使用 1024 字节视频分包上限。
 
 ```bash
 bash tools/build-easytier-android.sh /path/to/EasyTier-2.6.4 /path/to/android-ndk-r29 /path/to/output
 ```
 
-构建 Android 调试 APK 时传入 `-PnnycEasyTierNativeDir=<输出目录>`，即可把 ARM64 原生库和许可证编入同一个 APK。此选项用于验证内嵌组网，配对时启动 Android VPN 的流程仍在开发。
+构建 Android 调试 APK 时传入 `-PnnycEasyTierNativeDir=<输出目录>`，即可把 ARM64 原生库和许可证编入同一个 APK。回归脚本可传入 `-EasyTierNativeDir <输出目录>` 同时构建含原生库的主 APK 和仪器测试 APK。脚本不会自动安装或操作实体设备。
 
 回归脚本包含主 APK 构建、手机浮窗尺寸、输入、画质降档和 Windows 主机测试。依赖已缓存时可加 `-Offline`。本地参考截图 `fig/` 与 SDK、打包目录 `AndroidDev/` 已加入 `.gitignore`。构建 Windows 安装包时会把 `AndroidDev/starter-screensavers/` 中的图片编入初始图库。
 

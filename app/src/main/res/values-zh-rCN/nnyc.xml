@@ -101,8 +101,8 @@
     <string name="nnyc_paste_invitation">粘贴配对邀请</string>
     <string name="nnyc_submit_invitation">发起配对</string>
     <string name="nnyc_invitation_required">请在电脑上点「开始扫码配对」生成新的邀请，再扫码或粘贴到这里。</string>
-    <string name="nnyc_easytier_title">EasyTier</string>
-    <string name="nnyc_easytier_summary">打开 EasyTier 应用；若尚未安装，会引导你完成安装。</string>
+    <string name="nnyc_easytier_title">独立 EasyTier</string>
+    <string name="nnyc_easytier_summary">仅供手动组网使用。扫码跨网连接无需安装独立应用。</string>
     <string name="nnyc_easytier_permission_title">允许本应用安装 EasyTier</string>
     <string name="nnyc_easytier_permission_message">请在系统设置中允许 nnyc 安装未知应用，然后返回并再次点按 EasyTier 完成安装。点按“确定”打开系统设置。</string>
     <string name="nnyc_easytier_preparing">正在准备 EasyTier 安装包…</string>

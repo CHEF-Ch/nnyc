@@ -106,6 +106,11 @@ internal static class HostFeatureTests
 
         string expected = $"nnyc://10.138.239.1:47989/v4?pin=0387&request={token}&cert={cert}&expires=1796245200" +
             $"&network=nnyc-fixture&client=10.138.239.2&credential={credential}&peer={peer}";
+        var combined = HostCode.PairingWithEasyTier(IPAddress.Parse("10.138.239.1"), "0387", token, cert,
+            1796245200, "nnyc-fixture", IPAddress.Parse("10.138.239.2"), credential, peer, relay,
+            IPAddress.Parse("192.168.1.24"));
+        if (combined != expected.Replace("/v4?", "/v5?") + $"&relay={relay}&direct=192.168.1.24")
+            throw new Exception("Combined invitation differs from the Android test vector.");
         if (Invite() != expected + $"&relay={relay}" || Invite(backup: null) != expected)
             throw new Exception("The EasyTier invitation differs from the Android test vector.");
         if (!Invite(network: new string('n', 50)).Contains("&network=" + new string('n', 50), StringComparison.Ordinal))

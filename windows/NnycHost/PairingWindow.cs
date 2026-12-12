@@ -43,7 +43,9 @@ internal sealed class PairingWindow : Form
         request = invitation?.Request ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
         pin = invitation?.Pin ?? RandomNumberGenerator.GetInt32(10000).ToString("D4", CultureInfo.InvariantCulture);
         expires = invitation?.Expires ?? DateTimeOffset.UtcNow.AddMinutes(2);
-        scanPrompt = HostText.Get(backup == null && invitation == null ? "PairingScanPrompt" : "PairingScanEasyTierPrompt");
+        scanPrompt = invitation == null
+            ? HostText.Get(backup == null ? "PairingScanPrompt" : "PairingScanEasyTierPrompt")
+            : "允许后，此设备将获得一年的跨网连接授权。请核对设备。";
         status.Text = scanPrompt;
         Text = HostText.Get("ScanPairingTitle");
         Font = new Font("Segoe UI", 11);
@@ -111,7 +113,9 @@ internal sealed class PairingWindow : Form
                 Finish(HostText.Get("DuplicatePairing"), retryable: true);
                 return;
             }
-            current = matching.Length == 1 ? matching[0] : null;
+            string? member = easyTier == null ? null : ManagedNetwork.Current.Waiting(easyTier);
+            current = matching.Length == 1 ? matching[0] : member == null ? null :
+                new PendingPairing("", "nnyc-network", "已配对设备 " + member);
             allow.Enabled = deny.Enabled = current != null;
             status.Text = current != null ? HostText.Format("PairingRequestFrom", current.Address)
                 : scanPrompt;
@@ -139,7 +143,8 @@ internal sealed class PairingWindow : Form
         allow.Enabled = deny.Enabled = false;
         try
         {
-            var approved = await api.DecideAsync(current.Id, accept ? pin : null, close.Token);
+            var approved = easyTier != null && current.Id.Length==0 ||
+                await api.DecideAsync(current.Id, accept ? pin : null, close.Token);
             if (close.IsCancellationRequested) return;
             if (!approved)
                 Finish(HostText.Get("PairingDecisionFailed"), retryable: true);

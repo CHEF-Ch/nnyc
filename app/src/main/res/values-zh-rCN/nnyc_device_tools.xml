@@ -29,6 +29,14 @@
     <string name="nnyc_tools_privacy_on_status">隐私屏保已开启。</string>
     <string name="nnyc_privacy_auto_on">下次连接这台电脑时自动开启。</string>
     <string name="nnyc_privacy_auto_off">开启后会记住此设置。</string>
+    <string name="nnyc_privacy_state">记忆偏好：%1$s · 当前实际生效：%2$s</string>
+    <string name="nnyc_privacy_pref_on">开</string>
+    <string name="nnyc_privacy_pref_off">关</string>
+    <string name="nnyc_privacy_active_on">已开启</string>
+    <string name="nnyc_privacy_active_off">未开启</string>
+    <string name="nnyc_privacy_renew_failed">隐私屏续租失败（%1$s）。正在自动重试；实体屏可能已经恢复可见。</string>
+    <string name="nnyc_privacy_recovered">隐私屏已失效，实体屏已恢复。打开「设备工具 → 隐私屏保」可重新开启。</string>
+    <string name="nnyc_tools_picker_cancelled">未选择文件。</string>
     <string name="nnyc_privacy_retry">重试</string>
     <string name="nnyc_privacy_library">屏保图库</string>
     <string name="nnyc_privacy_default">纯色遮挡</string>
@@ -84,4 +92,8 @@
     <string name="nnyc_transfer_download_named">下载 %1$s</string>
     <string name="nnyc_transfer_open_folder">打开 %1$s</string>
     <string name="nnyc_transfer_exit">退出</string>
+    <string name="nnyc_pair_save_failed">已配对，但无法保存证书。请检查存储空间后重新扫码。</string>
+    <string name="nnyc_pair_conflict">主机拒绝授权。请暂停重试，在电脑上检查此设备是否有重复或已禁用的配对记录。</string>
+    <string name="nnyc_pair_cert_mismatch">主机证书验证失败。请核对电脑并扫描新邀请。</string>
+    <string name="nnyc_pair_enroll_failed">配对已保存，组网未完成。请检查设备工具并扫描新的组网邀请，无需重新配对。</string>
 </resources>

@@ -108,6 +108,8 @@ public class ComputerDetails {
         }
     }
 
+    public transient boolean addingViaTunnel;
+
     public void update(ComputerDetails details) {
         this.state = details.state;
         this.name = details.name;

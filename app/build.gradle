@@ -9,10 +9,11 @@ android {
 
     defaultConfig {
         minSdk 21
+        testInstrumentationRunner "com.limelight.TunnelAcceptance"
         targetSdk 36
 
-        versionName "0.3.27-preview"
-        versionCode = 346
+        versionName "0.4.1-preview"
+        versionCode = 349
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'

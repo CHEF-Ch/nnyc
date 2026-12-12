@@ -21,7 +21,8 @@ public final class AssistedPairingCode {
             + "&network=([A-Za-z0-9-]{1,50})&client=(" + IPV4 + ")"
             + "&credential=([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])"
             + "&peer=(tcp|udp)://(" + PEER_AUTHORITY + ")"
-            + "(?:&relay=(tcp|udp)://(" + PEER_AUTHORITY + "))?");
+            + "(?:&relay=(tcp|udp)://(" + PEER_AUTHORITY + "))?"
+            + "(?:&direct=(" + IPV4 + "))?");
     private static final Pattern V4_AUTHORITY = Pattern.compile("(" + IPV4 + "):47989");
 
     public final String authority;
@@ -42,14 +43,16 @@ public final class AssistedPairingCode {
         public final String credential;
         public final String peer;
         public final String relay;
+        public final String direct;
 
         private EasyTierProfile(String network, String clientAddress, String credential,
-                String peer, String relay) {
+                String peer, String relay, String direct) {
             this.network = network;
             this.clientAddress = clientAddress;
             this.credential = credential;
             this.peer = peer;
             this.relay = relay;
+            this.direct = direct;
         }
     }
 
@@ -75,7 +78,7 @@ public final class AssistedPairingCode {
             if (!"nnyc".equalsIgnoreCase(uri.getScheme()) ||
                     uri.getRawUserInfo() != null || uri.getRawFragment() != null || uri.getRawQuery() == null ||
                     uri.getRawAuthority() == null) return null;
-            if ("/v4".equals(uri.getRawPath())) return parseEasyTier(uri);
+            if ("/v4".equals(uri.getRawPath()) || "/v5".equals(uri.getRawPath())) return parseEasyTier(uri);
             if (raw.length() > 300) return null;
             final boolean withBackup;
             if ("/v2".equals(uri.getRawPath())) withBackup = false;
@@ -96,6 +99,12 @@ public final class AssistedPairingCode {
         Matcher authority = V4_AUTHORITY.matcher(uri.getRawAuthority());
         Matcher fields = FIELDS_WITH_EASYTIER.matcher(uri.getRawQuery());
         if (!authority.matches() || !fields.matches()) return null;
+        String direct = fields.group(12);
+        if ((direct != null) != "/v5".equals(uri.getRawPath())) return null;
+        if (direct != null) {
+            int first = Integer.parseInt(direct.substring(0, direct.indexOf('.')));
+            if (first == 0 || first == 127 || first >= 224 || direct.startsWith("169.254.")) return null;
+        }
         String host = authority.group(1);
         String client = fields.group(6);
         if (!virtualHost(host) || !virtualHost(client) || !sameSubnet(host, client)) return null;
@@ -106,7 +115,15 @@ public final class AssistedPairingCode {
         if (HostCode.parse("nnyc://" + fields.group(9) + "/v1") == null ||
                 relay != null && HostCode.parse("nnyc://" + fields.group(11) + "/v1") == null) return null;
         return new AssistedPairingCode(host + ":47989", fields, null, new EasyTierProfile(
-                fields.group(5), client, fields.group(7), peer, relay));
+                fields.group(5), client, fields.group(7), peer, relay, direct));
+    }
+
+    // Use exactly the wire grammar for persisted fields. The synthetic fields are always expired.
+    static AssistedPairingCode storedNetwork(String[] f) {
+        return parse("nnyc://" + f[0] + "/v4?pin=0000&request=000000000000000000000000"
+                + "&cert=0000000000000000000000000000000000000000000000000000000000000000"
+                + "&expires=1000000000&network=" + f[1] + "&client=" + f[2] + "&credential=" + f[3]
+                + "&peer=" + f[4] + (f[5].isEmpty() ? "" : "&relay=" + f[5]));
     }
 
     private static boolean virtualHost(String address) {

@@ -50,7 +50,17 @@ internal static class DeviceToolsTests
             Check(IsOk(await Request(new { operation = "list" })), "paired client can list without another approval");
             await CheckRejectedAsync(port, pin, unrelated);
             await CheckRejectedAsync(port, pin, null);
+            var repeated = new { cert = clientCertificate.ExportCertificatePem(), enabled = "true" };
+            File.WriteAllText(statePath, JsonSerializer.Serialize(new {
+                root = new { named_devices = new[] { repeated, repeated } }
+            }));
+            var before = File.ReadAllBytes(statePath);
+            string report = DeviceToolsIdentity.PairingReport(statePath);
+            Check(report.Contains("2 条记录（重复）") && !report.Contains("BEGIN CERTIFICATE") &&
+                before.SequenceEqual(File.ReadAllBytes(statePath)), "read-only duplicate certificate diagnostics");
+            await CheckRejectedAsync(port, pin, clientCertificate);
             WritePairingState(statePath, clientCertificate, "false");
+            Check(DeviceToolsIdentity.PairingReport(statePath).Contains("含已停用"), "disabled client diagnostics");
             await CheckRejectedAsync(port, pin, clientCertificate);
             WritePairingState(statePath, clientCertificate, "true");
             Check(!IsOk(await Request(new { operation = "download", name = "../other" })),
@@ -107,6 +117,7 @@ internal static class DeviceToolsTests
                 Check(payload.SequenceEqual(received), "payload round-trip");
             }
             await CheckNestedShareAsync(folder, share, target, port, pin, clientCertificate);
+            await CheckUnavailableShareAsync(folder);
             try
             {
                 _ = await RequestAsync(port, new string('A', 64), clientCertificate, new { operation = "status" });
@@ -187,6 +198,88 @@ internal static class DeviceToolsTests
                 !IsOk(await List(nested, -1)), "out-of-scope folder and invalid page rejected");
         }
         finally { Directory.Delete(junction); }
+    }
+
+    private static async Task CheckUnavailableShareAsync(DirectoryInfo fixture)
+    {
+        using var hostCertificate = CreateCertificate("host-unavailable");
+        using var clientCertificate = CreateCertificate("pad-unavailable");
+        string statePath = Path.Combine(fixture.FullName, "unavailable-state.json");
+        WritePairingState(statePath, clientCertificate, "true");
+        string pin = hostCertificate.GetCertHashString(HashAlgorithmName.SHA256);
+        string library = fixture.CreateSubdirectory("unavailable-library").FullName;
+
+        DeviceToolsServer Serve(string shareFolder) => new(IPAddress.Loopback, shareFolder,
+            (operation, _, _) => Task.FromResult(operation == "privacy-test" ? "trial" : "off"),
+            new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer),
+            port: 0, screensavers: new PrivacyScreensavers(library));
+        async Task<JsonElement> Ask(DeviceToolsServer server, object request) =>
+            await RequestAsync(server.Port, pin, clientCertificate, request);
+
+        // A missing share folder must not stop authenticated tools, privacy or the embedded tunnel.
+        string missing = Path.Combine(fixture.FullName, "detached", "shared");
+        using (var server = Serve(missing))
+        {
+            Check(IsOk(await Ask(server, new { operation = "status" })),
+                "authenticated tools start without a share folder");
+            Check((await Ask(server, new { operation = "privacy-test" })).GetProperty("state").GetString() == "trial",
+                "privacy still dispatches without a share folder");
+            Check(!Directory.Exists(missing), "startup does not create the share folder");
+            JsonElement firstListing = await Ask(server, new { operation = "list", offset = 0 });
+            Check(IsOk(firstListing) && firstListing.GetProperty("entries").GetArrayLength() == 0,
+                "the first file operation creates the missing share folder on demand");
+            Check(Directory.Exists(missing), "the share folder exists only after a file operation asked for it");
+        }
+
+        // A path that is not a directory must report a clear error rather than a generic failure.
+        string blocked = Path.Combine(fixture.FullName, "blocked-share");
+        File.WriteAllText(blocked, "not a directory");
+        using (var server = Serve(blocked))
+        {
+            Check(IsOk(await Ask(server, new { operation = "status" })), "tools start when the share path is a file");
+            foreach (object request in new object[]
+                {
+                    new { operation = "list", offset = 0 },
+                    new { operation = "upload", name = "blocked.txt", size = 1, sha256 = new string('a', 64) },
+                    new { operation = "download", name = "blocked.txt" }
+                })
+            {
+                JsonElement reply = await Ask(server, request);
+                Check(!IsOk(reply) && reply.GetProperty("error").GetString() == HostText.Get("ShareFolderUnavailable"),
+                    "an unusable share folder reports the share folder error");
+            }
+            Check(File.ReadAllText(blocked) == "not a directory", "an unusable share path is left untouched");
+        }
+
+        // A reparse point in place of the root is refused instead of being followed outside the folder.
+        string outside = fixture.CreateSubdirectory("outside-root").FullName;
+        File.WriteAllText(Path.Combine(outside, "secret.txt"), "outside");
+        string junction = Path.Combine(fixture.FullName, "linked-root");
+        using (var create = Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            Arguments = $"/d /c mklink /j \"{junction}\" \"{outside}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true
+        }) ?? throw new Exception("Cannot start junction fixture"))
+        {
+            await create.WaitForExitAsync();
+            Check(create.ExitCode == 0, "create temporary root junction");
+        }
+        try
+        {
+            using var server = Serve(junction);
+            Check(IsOk(await Ask(server, new { operation = "status" })),
+                "tools start when the share root is a reparse point");
+            JsonElement reply = await Ask(server, new { operation = "list", offset = 0 });
+            Check(!IsOk(reply) && reply.GetProperty("error").GetString() == HostText.Get("ShareFolderUnavailable") &&
+                !reply.ToString().Contains("secret.txt", StringComparison.Ordinal),
+                "a reparse-point share root is rejected without browsing through it");
+            Check(Directory.Exists(outside) && File.Exists(Path.Combine(outside, "secret.txt")),
+                "the reparse target is left alone");
+        }
+        finally { Directory.Delete(junction, false); }
     }
 
     private static X509Certificate2 CreateCertificate(string name)

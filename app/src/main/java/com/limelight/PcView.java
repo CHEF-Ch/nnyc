@@ -30,6 +30,7 @@ import com.limelight.preferences.AssistedPairingCode;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.HostFallbackAddress;
+import com.limelight.preferences.ManagedTunnel;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
 import com.limelight.preferences.StreamSettings;
@@ -701,12 +702,12 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     // Stop updates and wait while pairing
                     stopComputerUpdates(true);
 
-                    httpConn = new NvHTTP(ServerHelper.getCurrentAddressFromComputer(computer),
+                    httpConn = new NvHTTP(code != null && code.easyTier != null ?
+                            ManagedTunnel.pairingRoute(code) : ServerHelper.getCurrentAddressFromComputer(computer),
                             computer.httpsPort, binder.getUniqueId(), computer.serverCert,
                             PlatformBinding.getCryptoProvider(PcView.this));
-                    if (httpConn.getPairState() == PairState.PAIRED) {
-                        // Don't display any toast, but open the app list
-                        confirmedCert = computer.serverCert;
+                    confirmedCert = httpConn.existingPairing(computer.uuid, code == null ? null : code.hostFingerprint);
+                    if (confirmedCert != null) {
                         message = null;
                         success = true;
                     }
@@ -748,20 +749,22 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             message = null;
                             success = true;
 
-                            // Pin this certificate for later HTTPS use
-                            ComputerDetails paired = binder.getComputer(computer.uuid);
-                            if (paired != null) paired.serverCert = pm.getPairedCert();
                             confirmedCert = pm.getPairedCert();
-
-                            // Invalidate reachability information after pairing to force
-                            // a refresh before reading pair state again
-                            binder.invalidateStateForComputer(computer.uuid);
                         }
                         else {
                             // Should be no other values
                             message = null;
                         }
                     }
+                    if (success && !binder.savePairing(computer.uuid, confirmedCert)) {
+                        success = false;
+                        message = getString(R.string.nnyc_pair_save_failed);
+                    }
+                } catch (com.limelight.nvstream.http.HostHttpResponseException e) {
+                    message = e.getErrorCode() == 401 || e.getErrorCode() == 403
+                            ? getString(R.string.nnyc_pair_conflict) : e.getMessage();
+                } catch (javax.net.ssl.SSLHandshakeException e) {
+                    message = getString(R.string.nnyc_pair_cert_mismatch);
                 } catch (UnknownHostException e) {
                     message = getResources().getString(R.string.error_unknown_host);
                 } catch (FileNotFoundException e) {
@@ -772,6 +775,22 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                 }
 
 
+                if (code != null && code.easyTier != null) {
+                    if (success && !cancellation.isCanceled()) {
+                        runOnUiThread(() -> Toast.makeText(PcView.this,
+                                "请在电脑上确认内嵌组网授权", Toast.LENGTH_LONG).show());
+                        try {
+                            var route = ManagedTunnel.enroll(PcView.this, computer.uuid, code, confirmedCert, cancellation);
+                            computer.activeAddress = route;
+                            message = route.equals(ManagedTunnel.LOCAL) ? "已连接，使用 EasyTier 备用通道" :
+                                    "组网完成，已切换到直连";
+                        } catch (Exception error) {
+                            message = getString(R.string.nnyc_pair_enroll_failed);
+                            success = false;
+                        }
+                    }
+                    ManagedTunnel.cancel(code);
+                }
                 final String toastMessage = message;
                 final boolean toastSuccess = success;
                 final ComputerDetails.AddressTuple backup = pairingFallback(code, confirmedCert);

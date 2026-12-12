@@ -123,12 +123,19 @@ public class AddComputerManually extends Activity {
         String hostUuid = null;
         String failure = null;
 
+        String expectedHost = getIntent().getStringExtra(com.limelight.PcView.EXPECTED_HOST);
         boolean hasInvitation = request.pairingCode() != null;
+        AssistedPairingCode code = AssistedPairingCode.parse(request.pairingCode());
+        boolean managed = code != null && code.easyTier != null;
         SpinnerDialog dialog = SpinnerDialog.displayDialog(this,
                 getString(hasInvitation ? R.string.pair_pairing_title : R.string.title_add_pc),
                 getString(R.string.msg_add_pc), false);
 
         try {
+            if (managed) {
+                ManagedTunnel.begin(this, code);
+                rawUserInput = ManagedTunnel.pairingRoute(code).toString();
+            }
             ComputerDetails details = new ComputerDetails();
 
             // Check if we parsed a host address successfully
@@ -143,18 +150,27 @@ public class AddComputerManually extends Activity {
                 }
 
                 details.manualAddress = new ComputerDetails.AddressTuple(host, port);
-                if (managerBinder.addComputerBlocking(details)) {
+                if (managed && ManagedTunnel.LOCAL.equals(details.manualAddress)) {
+                    details.addingViaTunnel = true;
+                    details.manualAddress = null;
+                }
+                if (managerBinder.addComputerBlocking(details, expectedHost)) {
                     hostUuid = details.uuid;
+                } else if (expectedHost != null && details.uuid != null && !expectedHost.equals(details.uuid)) {
+                    failure = getString(R.string.nnyc_pair_different_host);
                 } else {
-                    failure = describeHostFailure(details.manualAddress);
+                    failure = describeHostFailure(details.addingViaTunnel || details.manualAddress == null ? ManagedTunnel.LOCAL : details.manualAddress);
                 }
             } else {
                 failure = getString(R.string.addpc_unknown_host);
             }
         } catch (InterruptedException e) {
+            if (managed) ManagedTunnel.cancel(code);
             // Propagate the InterruptedException to the caller for proper handling
             dialog.dismiss();
             throw e;
+        } catch (IOException e) {
+            failure = "EasyTier 连接失败，请检查安装版本、电脑与引导节点。";
         } catch (IllegalArgumentException e) {
             // This can be thrown from OkHttp if the host fails to canonicalize to a valid name.
             // https://github.com/square/okhttp/blob/okhttp_27/okhttp/src/main/java/com/squareup/okhttp/HttpUrl.java#L705
@@ -165,6 +181,7 @@ public class AddComputerManually extends Activity {
         dialog.dismiss();
 
         if (failure != null) {
+            if (managed) ManagedTunnel.cancel(code);
             Dialog.displayDialog(this, getString(R.string.conn_error_title), failure, false);
         } else {
             String connectedHostUuid = hostUuid;
@@ -176,8 +193,8 @@ public class AddComputerManually extends Activity {
                 }
 
                 if (!isFinishing()) {
-                    String expectedHost = getIntent().getStringExtra(com.limelight.PcView.EXPECTED_HOST);
                     if (expectedHost != null && !expectedHost.equals(connectedHostUuid)) {
+                        if (managed) ManagedTunnel.cancel(code);
                         scannedPairingCode = null;
                         hostText.setText("");
                         Toast.makeText(AddComputerManually.this, R.string.nnyc_pair_different_host, Toast.LENGTH_LONG).show();
@@ -402,10 +419,6 @@ public class AddComputerManually extends Activity {
         }
         String rawCode = result.getContents();
         AssistedPairingCode pairingCode = AssistedPairingCode.parse(rawCode);
-        if (pairingCode != null && pairingCode.easyTier != null) {
-            Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
-            return;
-        }
         if (invitationOnly && pairingCode == null) {
             showInvitationRequired();
             return;
@@ -444,10 +457,6 @@ public class AddComputerManually extends Activity {
                 Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
                 return true;
             }
-        }
-        if (pairing != null && pairing.easyTier != null) {
-            Toast.makeText(this, R.string.nnyc_invalid_host_code, Toast.LENGTH_LONG).show();
-            return true;
         }
         boolean usePairingCode = pairing != null && pairing.authority.equals(hostAddress);
         if (invitationOnly && !usePairingCode) {

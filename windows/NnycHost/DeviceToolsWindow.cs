@@ -6,7 +6,7 @@ namespace NnycHost;
 
 internal sealed class DeviceToolsWindow : Form
 {
-    private readonly IPAddress address;
+    private IPAddress address;
     private readonly PrivacyCurtain curtain;
     private readonly PrivacyScreensavers screensavers = new(Path.Combine(AppContext.BaseDirectory, "screensavers"));
     private readonly StatusLabel status = new();
@@ -16,8 +16,12 @@ internal sealed class DeviceToolsWindow : Form
     private static string PausedRestartHint => HostText.Format("ToolsPausedRestartHint", HostText.Get("ToolsEnable"));
     private readonly System.Windows.Forms.Timer tick = new() { Interval = 500 };
     private DeviceToolsServer? server;
+    private DeviceToolsServer? tunnel;
+    internal bool TunnelAvailable => tunnel != null;
     private string folder = Path.Combine(AppContext.BaseDirectory, "shared");
     internal event Action<bool>? RunningChanged;
+    internal IPAddress Address => address;
+    internal string Folder => folder;
 
     internal DeviceToolsWindow(IPAddress address)
     {
@@ -73,13 +77,34 @@ internal sealed class DeviceToolsWindow : Form
         else status.Text = HostText.Format("ToolsPausedWithFolder", folder);
     }
 
-    internal void EnableTools()
+    internal void EnableTools() => StartServer();
+
+    /// <summary>Moves the listener to another address without losing the folder or pause state.</summary>
+    internal bool TryRebind(IPAddress next, out string? reason)
+    {
+        reason = null;
+        if (next.Equals(address)) return true;
+        if (curtain.InUse)
+        {
+            reason = HostText.Get("ToolsAddressPrivacyActive");
+            return false;
+        }
+        bool wasRunning = server != null;
+        if (wasRunning) StopServer();
+        address = next;
+        if (wasRunning) StartServer();
+        else status.Text = HostText.Format("ToolsPausedWithFolder", folder);
+        return true;
+    }
+
+    private void StartServer()
     {
         if (server != null) return;
         try
         {
             string statePath = DeviceToolsIdentity.SunshineStatePath();
-            Directory.CreateDirectory(folder);
+            // The share folder is created and validated per file operation, not here, so a detached
+            // or unreadable folder still leaves device tools, the tunnel and privacy running.
             _ = Handle;
             var certificate = DeviceToolsIdentity.LoadHostCertificate();
             try
@@ -88,7 +113,16 @@ internal sealed class DeviceToolsWindow : Form
                     certificate, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), screensavers: screensavers);
             }
             catch { certificate.Dispose(); throw; }
+            // No wildcard listener. The embedded core proxies only to loopback.
+            try {
+                var local = DeviceToolsIdentity.LoadHostCertificate();
+                try {
+                    tunnel = new DeviceToolsServer(IPAddress.Loopback, folder, DispatchPrivacyAsync,
+                        local, peer => DeviceToolsIdentity.IsPairedClient(statePath, peer), screensavers: screensavers);
+                } catch { local.Dispose(); throw; }
+            } catch (SocketException) { tunnel = null; }
             status.Text = HostText.Format("ToolsRunningWithAddress", new IPEndPoint(address, server.Port), folder);
+            ManagedNetwork.Current.DirectAddress = address;
             stop.Enabled = true;
             start.Enabled = false;
             tick.Start();
@@ -114,15 +148,23 @@ internal sealed class DeviceToolsWindow : Form
         return completion.Task.WaitAsync(token);
     }
 
-    private void StopTools(string message)
+    private void StopServer()
     {
+        ManagedNetwork.Current.DirectAddress = null;
+        tunnel?.Dispose();
+        tunnel = null;
         tick.Stop();
         var oldServer = server;
         server = null;
         oldServer?.Dispose();
-        curtain.Dispose();
         stop.Enabled = false;
         start.Enabled = true;
+    }
+
+    private void StopTools(string message)
+    {
+        StopServer();
+        curtain.Dispose();
         status.Text = message;
         RunningChanged?.Invoke(false);
     }

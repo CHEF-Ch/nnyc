@@ -45,6 +45,19 @@ internal sealed class EasyTierCredentialClient
         return ParseGenerated(output);
     }
 
+    internal async Task<Dictionary<string,string>> RoutesAsync(CancellationToken token)
+    {
+        var result = new Dictionary<string,string>();
+        using var json = JsonDocument.Parse(await RunAsync(token,"peer","list"));
+        foreach (var row in json.RootElement.EnumerateArray()) {
+            if (!row.TryGetProperty("ipv4", out var ip) || !row.TryGetProperty("cost",out var cost)) continue;
+            var route=cost.ToString();
+            if (route=="p2p" || route.StartsWith("relay(",StringComparison.Ordinal))
+                result[ip.ToString()]=route+" "+(row.TryGetProperty("tunnel_proto",out var proto)?proto.ToString():"");
+        }
+        return result;
+    }
+
     internal Task RevokeAsync(string credentialId, CancellationToken cancellationToken)
     {
         if (!SafeId.IsMatch(credentialId))

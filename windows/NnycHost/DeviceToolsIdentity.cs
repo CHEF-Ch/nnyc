@@ -54,6 +54,38 @@ internal static class DeviceToolsIdentity
         throw new InvalidOperationException(HostText.Get("SunshineServiceNotInstalled"));
     }
 
+    private static bool Enabled(JsonElement device) =>
+        !device.TryGetProperty("enabled", out var value) || value.ValueKind == JsonValueKind.True ||
+        value.ValueKind == JsonValueKind.String &&
+            (value.GetString() == "1" || bool.TryParse(value.GetString(), out bool enabled) && enabled);
+
+    internal static string PairingReport(string path)
+    {
+        using var state = JsonDocument.Parse(File.ReadAllText(path));
+        if (!state.RootElement.TryGetProperty("root", out var root) ||
+            !root.TryGetProperty("named_devices", out var devices) || devices.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException();
+        var entries = new List<(string Fingerprint, string Name, bool Enabled)>();
+        foreach (var device in devices.EnumerateArray()) {
+            if (!device.TryGetProperty("cert", out var pem) || pem.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException();
+            using var cert = X509Certificate2.CreateFromPem(pem.GetString());
+            string name = device.TryGetProperty("name", out var label) && label.ValueKind == JsonValueKind.String
+                ? label.GetString()! : "未命名设备";
+            if (name.StartsWith("nnyc-", StringComparison.OrdinalIgnoreCase)) name = "扫码设备";
+            name = new string(name.Where(ch => !char.IsControl(ch)).Take(40).ToArray());
+            entries.Add((cert.GetCertHashString(HashAlgorithmName.SHA256), name, Enabled(device)));
+        }
+        var groups = entries.GroupBy(item => item.Fingerprint).ToArray();
+        var issues = groups.Where(group => group.Count() > 1 || group.Any(item => !item.Enabled)).ToArray();
+        if (issues.Length == 0) return $"共 {groups.Length} 台设备，未发现重复或已停用的配对。";
+        var lines = issues.Take(12).Select(group =>
+            $"{group.First().Name}  [{group.Key[..12]}]  {group.Count()} 条记录" +
+            (group.Count() > 1 ? "（重复）" : "") + (group.Any(item => !item.Enabled) ? "（含已停用）" : ""));
+        return $"共 {groups.Length} 台设备，{issues.Length} 台需要核对。\n\n" +
+            string.Join("\n", lines) + "\n\n请在 Sunshine 中核对对应设备。重复时请勿连续配对。此次检查没有修改记录。";
+    }
+
     internal static bool IsPairedClient(string path, X509Certificate peer)
     {
         try
@@ -70,10 +102,7 @@ internal static class DeviceToolsIdentity
                 if (!device.TryGetProperty("cert", out var pem) || pem.ValueKind != JsonValueKind.String) continue;
                 using var paired = X509Certificate2.CreateFromPem(pem.GetString());
                 if (!fingerprint.AsSpan().SequenceEqual(paired.GetCertHash(HashAlgorithmName.SHA256))) continue;
-                if (matched || (device.TryGetProperty("enabled", out var enabled) &&
-                    enabled.ValueKind != JsonValueKind.True &&
-                    !(enabled.ValueKind == JsonValueKind.String &&
-                      (enabled.GetString() == "1" || bool.TryParse(enabled.GetString(), out bool value) && value))))
+                if (matched || !Enabled(device))
                     return false;
                 matched = true;
             }

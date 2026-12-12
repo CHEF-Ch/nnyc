@@ -34,10 +34,9 @@ internal sealed class DeviceToolsServer : IDisposable
         X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort,
         PrivacyScreensavers? screensavers = null)
     {
-        var directory = new DirectoryInfo(Path.GetFullPath(folder));
-        if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException(HostText.Get("ToolsInvalidShareFolder"));
-        this.folder = directory.FullName;
+        // The share folder is resolved and validated per file operation instead of at startup, so a
+        // detached, renamed or unreadable folder cannot stop device tools, the tunnel or privacy.
+        this.folder = Path.GetFullPath(folder);
         this.privacy = privacy;
         this.screensavers = screensavers;
         this.certificate = certificate;
@@ -107,10 +106,17 @@ internal sealed class DeviceToolsServer : IDisposable
             "privacy-keep" or "privacy-off" or "privacy-end" or "privacy-lock-on" or "privacy-lock-off")
         {
             string state = await privacy(request.Operation, request.Session, token);
-            await WriteAsync(stream, new { ok = true, state }, token);
+            await WriteAsync(stream, new { ok = true, state, direct = ManagedNetwork.Current.DirectAddress?.ToString() }, token);
             return;
         }
 
+        if (request.Operation == "network-enroll")
+        {
+            var client = stream.RemoteCertificate!.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            var response = await ManagedNetwork.Current.EnrollAsync(request.Session, client, token);
+            await WriteAsync(stream, response, token);
+            return;
+        }
         if (request.Operation == "privacy-thumbnail")
         {
             var library = screensavers ?? throw new InvalidOperationException(HostText.Get("UpdateHostForScreensavers"));
@@ -142,44 +148,46 @@ internal sealed class DeviceToolsServer : IDisposable
             return;
         }
 
-        DirectoryInfo directory = ShareRoot();
+        if (request.Operation is not ("list" or "upload" or "download" or "download-nested"))
+            throw new InvalidDataException(HostText.Get("UnknownToolOperation"));
+        DirectoryInfo root = ShareRoot(request.Operation is "list" or "upload");
         if (request.Operation == "list")
         {
             if (request.Offset.HasValue || !string.IsNullOrEmpty(request.Directory))
-                await WriteListingAsync(stream, request, token);
+                await WriteListingAsync(stream, request, root, token);
             else
             {
                 // Old clients ask for the root without paging and expect only files.
-                var files = directory.EnumerateFiles().Where(IsShareable).Take(120)
+                var files = root.EnumerateFiles().Where(IsShareable).Take(120)
                     .Select(file => new { name = file.Name, size = file.Length }).ToArray();
                 await WriteAsync(stream, new { ok = true, files }, token);
             }
             return;
         }
 
-        if (request.Operation is not ("upload" or "download" or "download-nested") || request.Name == null)
+        if (request.Name == null)
             throw new InvalidDataException(HostText.Get("UnknownToolOperation"));
         TransferInbox.ValidateName(request.Name);
         if (request.Operation == "upload")
         {
             if (request.Size is < 0 or > TransferInbox.MaxFileBytes || request.Sha256?.Length != 64)
                 throw new InvalidDataException(HostText.Get("InvalidSizeOrHash"));
-            if (File.Exists(Path.Combine(folder, request.Name)))
+            if (File.Exists(Path.Combine(root.FullName, request.Name)))
                 throw new InvalidDataException(HostText.Get("SharedFileExists"));
             byte[] hash = Convert.FromHexString(request.Sha256);
             await WriteAsync(stream, new { ok = true }, token);
-            await TransferInbox.ReceiveAsync(folder, request.Name, request.Size, hash, stream, token, requireEndOfStream: false);
+            await TransferInbox.ReceiveAsync(root.FullName, request.Name, request.Size, hash, stream, token, requireEndOfStream: false);
             await WriteAsync(stream, new { ok = true }, token);
             return;
         }
 
         SharedPath? nested = null;
-        string path = Path.Combine(folder, request.Name);
+        string path = Path.Combine(root.FullName, request.Name);
         if (request.Operation == "download-nested")
         {
             if (string.IsNullOrEmpty(request.Directory))
                 throw new InvalidDataException(HostText.Get("InvalidSharePath"));
-            nested = SharedPath.Resolve(folder, request.Directory);
+            nested = SharedPath.Resolve(root.FullName, request.Directory);
             path = Path.Combine(nested.FullPath, request.Name);
         }
         var file = new FileInfo(path);
@@ -194,11 +202,11 @@ internal sealed class DeviceToolsServer : IDisposable
         await input.CopyToAsync(stream, token);
     }
 
-    private async Task WriteListingAsync(SslStream stream, Request request, CancellationToken token)
+    private async Task WriteListingAsync(SslStream stream, Request request, DirectoryInfo root, CancellationToken token)
     {
         int offset = request.Offset ?? 0;
         if (offset < 0) throw new InvalidDataException(HostText.Get("InvalidSharePath"));
-        SharedPath target = SharedPath.Resolve(folder, request.Directory);
+        SharedPath target = SharedPath.Resolve(root.FullName, request.Directory);
         Entry[] all = ListEntries(target);
         Entry[] entries = all.Skip(offset).Take(ListingPageSize).ToArray();
         int next = offset + entries.Length < all.Length ? offset + entries.Length : -1;
@@ -219,11 +227,21 @@ internal sealed class DeviceToolsServer : IDisposable
         return directories.Concat(files).ToArray();
     }
 
-    private DirectoryInfo ShareRoot()
+    private DirectoryInfo ShareRoot(bool create)
     {
+        // Files are only served from a real directory. A reparse point would let a link widen
+        // access outside the chosen folder, so it is refused rather than followed.
         var directory = new DirectoryInfo(folder);
+        if (create && !directory.Exists)
+        {
+            try { directory.Create(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"), e);
+            }
+        }
         if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException(HostText.Get("ShareFolderUnavailable"));
+            throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"));
         return directory;
     }
 

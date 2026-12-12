@@ -85,6 +85,8 @@ public final class DeviceToolsActivity extends Activity {
     private String pendingDownloadName;
     private Runnable pendingRetry;
     private Runnable retryAction;
+    private Uri pendingUploadUri;
+    private Uri pendingSaveUri;
 
     private LinearLayout content;
     private LinearLayout body;
@@ -356,6 +358,7 @@ public final class DeviceToolsActivity extends Activity {
         nextOffset = -1;
         listLoaded = false;
         entries.clear();
+        adapter.notifyDataSetChanged();
         renderPath();
         updateListState();
         load("", 0, false, false, null);
@@ -368,6 +371,7 @@ public final class DeviceToolsActivity extends Activity {
         nextOffset = -1;
         listLoaded = false;
         entries.clear();
+        adapter.notifyDataSetChanged();
         renderPath();
         updateListState();
         load(folder, 0, false, false, null);
@@ -379,6 +383,7 @@ public final class DeviceToolsActivity extends Activity {
         nextOffset = -1;
         listLoaded = false;
         entries.clear();
+        adapter.notifyDataSetChanged();
         renderPath();
         updateListState();
         load(folder, 0, false, false, null);
@@ -501,6 +506,7 @@ public final class DeviceToolsActivity extends Activity {
         sectionFiles.setEnabled(idle);
         sectionHistory.setEnabled(idle);
         retry.setEnabled(idle);
+        if (adapter != null) adapter.notifyDataSetChanged();
         updateListState();
     }
 
@@ -546,6 +552,7 @@ public final class DeviceToolsActivity extends Activity {
                     }
                     finishWork();
                     done.run(result);
+                    runPendingPickerResults();
                 });
             }
             catch (Exception e) {
@@ -556,6 +563,7 @@ public final class DeviceToolsActivity extends Activity {
                     CharSequence message = itemName == null ? problem
                             : getString(R.string.nnyc_transfer_failed_name, itemName, problem);
                     setFeedback(message, false, true, retryOperation);
+                    runPendingPickerResults();
                 });
             }
             finally { if (client != null) client.close(); }
@@ -606,15 +614,43 @@ public final class DeviceToolsActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == SAVE_FILE) {
             if (result != RESULT_OK || data == null || data.getData() == null) {
+                pendingSaveUri = null;
                 discardPendingDownload();
-                setFeedback(null, false, false, null);
+                setFeedback(getString(R.string.nnyc_tools_picker_cancelled), false, false, null);
                 return;
             }
-            if (pendingDownload != null) saveDownload(data.getData());
+            pendingSaveUri = data.getData();
+            runPendingPickerResults();
             return;
         }
-        if (request == PICK_FILE && result == RESULT_OK && data != null && data.getData() != null) {
-            uploadFile(data.getData());
+        if (request == PICK_FILE) {
+            if (result != RESULT_OK || data == null || data.getData() == null) {
+                pendingUploadUri = null;
+                setFeedback(getString(R.string.nnyc_tools_picker_cancelled), false, false, null);
+                return;
+            }
+            pendingUploadUri = data.getData();
+            runPendingPickerResults();
+        }
+    }
+
+    /** Runs a picker result that arrived while the activity was still busy after recreation. */
+    private void runPendingPickerResults() {
+        if (busy || isFinishing() || isDestroyed()) return;
+        if (pendingUploadUri != null) {
+            Uri uri = pendingUploadUri;
+            pendingUploadUri = null;
+            uploadFile(uri);
+            return;
+        }
+        if (pendingSaveUri != null) {
+            Uri uri = pendingSaveUri;
+            pendingSaveUri = null;
+            if (pendingDownload == null) {
+                setFeedback(getString(R.string.nnyc_tools_file_access), false, true, null);
+                return;
+            }
+            saveDownload(uri);
         }
     }
 
@@ -841,7 +877,11 @@ public final class DeviceToolsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (active != null) active.close();
-        if (!isChangingConfigurations()) discardPendingDownload();
+        if (!isChangingConfigurations()) {
+            pendingUploadUri = null;
+            pendingSaveUri = null;
+            discardPendingDownload();
+        }
         executor.shutdownNow();
         super.onDestroy();
     }

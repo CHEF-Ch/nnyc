@@ -31,12 +31,41 @@ public final class VideoQualityFallbackTest {
         List<Mode> portrait = VideoQualityFallback.candidates(new Mode(1440, 2560, 60));
         Mode smaller = portrait.get(VideoQualityFallback.select(portrait, 0, mode -> mode.width() <= 1080));
         check(new Mode(1080, 1920, 60), smaller, "portrait orientation is preserved");
-        System.out.println("Quality fallback preserves resolution, retries a lower FPS and handles missing capability data.");
+
+        // Embedded tunnel: capped at 720p30/3 Mbps, orientation kept, smaller requests never upscaled.
+        check(new Mode(1280, 720, 30), VideoQualityFallback.limitForTunnel(new Mode(2560, 1440, 120)),
+                "tunnel caps landscape to 720p30");
+        check(new Mode(720, 1280, 30), VideoQualityFallback.limitForTunnel(new Mode(1440, 2560, 60)),
+                "tunnel keeps portrait orientation when capping");
+        check(new Mode(854, 480, 24), VideoQualityFallback.limitForTunnel(new Mode(854, 480, 24)),
+                "tunnel does not upscale a smaller request");
+        check(new Mode(640, 360, 30), VideoQualityFallback.limitForTunnel(new Mode(640, 360, 60)),
+                "tunnel still lowers an excessive frame rate below 720p");
+        check(new Mode(1280, 720, 30), VideoQualityFallback.limitForTunnel(new Mode(1280, 720, 30)),
+                "tunnel leaves an already capped request alone");
+        check(3000, VideoQualityFallback.TUNNEL_BITRATE_CAP, "tunnel bitrate ceiling is 3 Mbps");
+        List<Mode> tunneled = VideoQualityFallback.candidates(
+                VideoQualityFallback.limitForTunnel(new Mode(2560, 1440, 120)));
+        check(new Mode(1280, 720, 30), tunneled.get(0), "tunnel candidates start at the capped mode");
+        check(tunneled.stream().noneMatch(mode -> mode.width() > 1280 || mode.height() > 720 || mode.fps() > 30),
+                "no tunnel candidate exceeds 720p30");
+
+        System.out.println("Quality fallback preserves resolution, retries a lower FPS, caps embedded tunnels and handles missing capability data.");
     }
 
     private static void check(Mode expected, Mode actual, String description) {
         if (!expected.equals(actual)) {
             throw new AssertionError(description + ": expected " + expected + ", got " + actual);
         }
+    }
+
+    private static void check(int expected, int actual, String description) {
+        if (expected != actual) {
+            throw new AssertionError(description + ": expected " + expected + ", got " + actual);
+        }
+    }
+
+    private static void check(boolean passed, String description) {
+        if (!passed) throw new AssertionError(description);
     }
 }

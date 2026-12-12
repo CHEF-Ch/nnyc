@@ -90,6 +90,11 @@ public class NvHTTP {
     private X509TrustManager trustManager;
     private X509KeyManager keyManager;
     private X509Certificate serverCert;
+    // Scoped to the synchronous QR preflight only. Never persist a certificate
+    // until HTTPS confirms both the host UUID and the existing client pairing.
+    private String invitationFingerprint;
+    private boolean requirePinnedPeer;
+    private X509Certificate invitationPeer;
 
     void setServerCert(X509Certificate serverCert) {
         this.serverCert = serverCert;
@@ -139,6 +144,21 @@ public class NvHTTP {
                 throw new IllegalStateException("Should never be called");
             }
             public void checkServerTrusted(X509Certificate[] certs, String authType) throws CertificateException {
+                if (invitationFingerprint != null) {
+                    try {
+                        if (certs.length == 0 || !PairingManager.matchesHostFingerprint(certs[0], invitationFingerprint))
+                            throw new CertificateException("Invitation certificate mismatch");
+                        invitationPeer = certs[0];
+                        return;
+                    } catch (java.security.GeneralSecurityException e) {
+                        throw new CertificateException("Invitation certificate mismatch", e);
+                    }
+                }
+                if (requirePinnedPeer) {
+                    if (certs.length == 0 || !certs[0].equals(serverCert))
+                        throw new CertificateException("Unexpected host certificate");
+                    return;
+                }
                 try {
                     // Try the default trust manager first to allow pairing with certificates
                     // that chain up to a trusted root CA. This will raise CertificateException
@@ -164,6 +184,10 @@ public class NvHTTP {
             public boolean verify(String hostname, SSLSession session) {
                 try {
                     Certificate[] certificates = session.getPeerCertificates();
+                    if (invitationFingerprint != null)
+                        return certificates.length > 0 && certificates[0].equals(invitationPeer);
+                    if (requirePinnedPeer)
+                        return certificates.length > 0 && certificates[0].equals(serverCert);
                     if (certificates.length == 1 && certificates[0].equals(NvHTTP.this.serverCert)) {
                         // Allow any hostname if it's our pinned cert
                         return true;
@@ -304,6 +328,65 @@ public class NvHTTP {
         }
     }
     
+    // Probe an optional LAN endpoint before starting EasyTier. An unpaired client can
+    // receive 401, but only after TLS has authenticated the invitation fingerprint.
+    public boolean acceptsInvitation(String fingerprint) {
+        if (fingerprint == null) return false;
+        try {
+            invitationFingerprint = fingerprint;
+            var client = httpClientShortConnectTimeout.newBuilder().followRedirects(false).build();
+            String info = openHttpConnectionToString(client, getHttpsUrl(false), "serverinfo");
+            getServerVersion(info);
+            return invitationPeer != null;
+        } catch (HostHttpResponseException e) {
+            return invitationPeer != null && e.getErrorCode() == 401;
+        } catch (IOException | XmlPullParserException e) {
+            return false;
+        } finally {
+            invitationFingerprint = null;
+            invitationPeer = null;
+        }
+    }
+
+    public X509Certificate existingPairing(String uuid, String fingerprint)
+            throws IOException, XmlPullParserException {
+        if (fingerprint == null && serverCert == null) return null;
+        try {
+            invitationFingerprint = fingerprint;
+            requirePinnedPeer = fingerprint == null;
+            OkHttpClient client = httpClientShortConnectTimeout.newBuilder().followRedirects(false).build();
+            String info = openHttpConnectionToString(client, getHttpsUrl(false), "serverinfo");
+            if (!uuid.equals(getXmlString(info, "uniqueid", true))) throw new IOException("Host ID mismatch");
+            if (getPairState(info) != PairingManager.PairState.PAIRED) return null;
+            X509Certificate pin = fingerprint == null ? serverCert : invitationPeer;
+            if (pin == null) throw new IOException("Missing host certificate");
+            serverCert = pin;
+            return pin;
+        } catch (HostHttpResponseException e) {
+            // Sunshine rejects HTTPS serverinfo for a new client before the PIN exchange.
+            if (e.getErrorCode() == 401) return null;
+            throw e;
+        } finally {
+            invitationFingerprint = null;
+            invitationPeer = null;
+            requirePinnedPeer = false;
+        }
+    }
+
+    public ComputerDetails verifiedHost(String uuid) throws IOException, XmlPullParserException {
+        if (serverCert == null) throw new IOException("Unpaired host");
+        try {
+            requirePinnedPeer = true;
+            var client = httpClientShortConnectTimeout.newBuilder().followRedirects(false).build();
+            ComputerDetails result = getComputerDetails(openHttpConnectionToString(client, getHttpsUrl(false), "serverinfo"));
+            if (!uuid.equals(result.uuid) || result.pairState != PairingManager.PairState.PAIRED)
+                throw new IOException("Host identity mismatch");
+            return result;
+        } finally {
+            requirePinnedPeer = false;
+        }
+    }
+
     public String getServerInfo(boolean likelyOnline) throws IOException, XmlPullParserException {
         String resp;
 

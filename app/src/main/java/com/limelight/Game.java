@@ -32,6 +32,7 @@ import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
 import com.limelight.devicetools.DeviceToolsClient;
+import com.limelight.devicetools.PrivacyLeaseState;
 import com.limelight.devicetools.PrivacyLibraryActivity;
 import com.limelight.devicetools.PrivacyScreensaverCatalog;
 import com.limelight.devicetools.PrivacyScreensaverPicker;
@@ -179,13 +180,33 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private PopupWindow sessionMenu;
     private volatile boolean sessionPrivacyRequested;
     private final String privacySession = UUID.randomUUID().toString();
+    private final PrivacyLeaseState privacyLease = new PrivacyLeaseState();
     private boolean privacyCommandPending;
+    private boolean privacyLeaseLost;
+    private void privacyWarning(String text) {
+        TextView warning = findViewById(R.id.privacyWarning);
+        if (warning == null) return;
+        warning.setText(text);
+        warning.setVisibility(text == null ? View.GONE : View.VISIBLE);
+    }
     private final Runnable renewSessionPrivacy = () -> {
-        if (sessionPrivacyRequested && connected) {
+        if (privacyLease.active() && connected) {
             if (privacyCommandPending) schedulePrivacyRenewal();
             else requestPrivacy("privacy-renew", null, result -> {
-                sessionPrivacyRequested = !"off".equals(result.optString("state"));
-                if (sessionPrivacyRequested) schedulePrivacyRenewal();
+                boolean stillOn = privacyLease.renewalSucceeded(!"off".equals(result.optString("state")));
+                sessionPrivacyRequested = stillOn;
+                if (stillOn) { privacyWarning(null); schedulePrivacyRenewal(); }
+                else {
+                    privacyLeaseLost = true;
+                    privacyWarning(getString(R.string.nnyc_privacy_recovered));
+                }
+            }, error -> {
+                if (!privacyLease.active()) return;
+                if (privacyLease.renewalFailed()) {
+                    privacyWarning(getString(R.string.nnyc_privacy_renew_failed,
+                            DeviceToolsClient.describeFailure(this, error)));
+                }
+                schedulePrivacyRenewal();
             });
         }
     };
@@ -270,8 +291,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         prefConfig = PreferenceConfiguration.readPreferences(this);
         GlPreferences glPrefs = GlPreferences.forDecoder(this);
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
+        // The embedded tunnel is capped before decoder candidates are computed; direct hosts stay untouched.
+        boolean tunneled = "127.0.0.1".equals(getIntent().getStringExtra(EXTRA_HOST)) &&
+                com.limelight.preferences.ManagedTunnel.owns(getIntent().getStringExtra(EXTRA_PC_UUID));
         nextQualityIndex = HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig,
-                getIntent().getIntExtra(EXTRA_QUALITY_INDEX, 0));
+                getIntent().getIntExtra(EXTRA_QUALITY_INDEX, 0), tunneled);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         // Enter landscape unless we're on a square screen
@@ -538,7 +562,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setBitrate(prefConfig.bitrate)
                 .setEnableSops(prefConfig.enableSops)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
-                .setMaxPacketSize(1392)
+                // Loopback looks like LAN to Moonlight, but the embedded overlay has a smaller MTU.
+                // Keep video datagrams below its fragmentation threshold, including RTP overhead.
+                .setMaxPacketSize(tunneled ? 1024 : 1392)
                 .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
                 .setSupportedVideoFormats(supportedVideoFormats)
                 .setAttachedGamepadMask(gamepadMask)
@@ -1897,17 +1923,22 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                                   PrivacyScreensaverCatalog catalog) {
         content.removeAllViews();
         boolean remembered = isPrivacyRemembered(uuid);
-        boolean enabled = remembered || catalog.active();
+        boolean active = catalog.active();
+        boolean enabled = active;
         Button toggle = SessionPanel.button(this, enabled ? R.string.nnyc_tools_privacy_off : R.string.nnyc_privacy_on);
-        toggle.setSelected(remembered);
+        toggle.setSelected(active);
         content.addView(toggle);
-        content.addView(SessionPanel.caption(this, remembered ? R.string.nnyc_privacy_auto_on
-                : R.string.nnyc_privacy_auto_off));
+        TextView privacyState = SessionPanel.caption(this, R.string.nnyc_privacy_state);
+        privacyState.setText(getString(R.string.nnyc_privacy_state,
+                getString(remembered ? R.string.nnyc_privacy_pref_on : R.string.nnyc_privacy_pref_off),
+                getString(active ? R.string.nnyc_privacy_active_on : R.string.nnyc_privacy_active_off)));
+        content.addView(privacyState);
         Runnable reload = () -> {
             if (panel.contains(content)) openPrivacyTools(panel);
         };
         toggle.setOnClickListener(view -> setPrivacyScreen(!enabled, true, reload));
-        if (remembered && !catalog.active()) {
+        if (!active && (remembered || privacyLeaseLost)) {
+            if (privacyLeaseLost) content.addView(SessionPanel.caption(this, R.string.nnyc_privacy_recovered));
             Button retry = SessionPanel.button(this, R.string.nnyc_privacy_retry);
             content.addView(retry);
             retry.setOnClickListener(view -> setPrivacyScreen(true, false, reload));
@@ -1965,11 +1996,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private void setPrivacyScreen(boolean enable, boolean remember, Runnable onChanged) {
         if (privacyCommandPending) return;
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        if (enable) sessionPrivacyRequested = true;
+        if (enable) {
+            sessionPrivacyRequested = true;
+            privacyLease.requested();
+        }
         boolean lock = lockAfterPrivacyDisconnect(uuid);
         String operation = enable ? (lock ? "privacy-on-lock" : "privacy-on") : "privacy-off";
         requestPrivacy(operation, null, result -> {
-            sessionPrivacyRequested = !"off".equals(result.optString("state"));
+            boolean stillOn = !"off".equals(result.optString("state"));
+            sessionPrivacyRequested = stillOn;
+            privacyLease.renewalSucceeded(stillOn);
+            privacyLeaseLost = false;
+            privacyWarning(null);
             if (remember && uuid != null) {
                 privacyPreferences().edit().putBoolean(uuid + ".remember", sessionPrivacyRequested).apply();
             }
@@ -2006,10 +2044,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 runOnUiThread(() -> {
                     privacyCommandPending = false;
                     if (!connected || isFinishing() || isDestroyed()) return;
-                    if (startingPrivacy) releaseSessionPrivacy("privacy-off");
-                    if ("privacy-renew".equals(operation)) {
-                        if (sessionPrivacyRequested) schedulePrivacyRenewal();
-                    } else failed.accept(e);
+                    if (startingPrivacy) {
+                        releaseSessionPrivacy("privacy-off");
+                        privacyLeaseLost = true;
+                        privacyWarning(getString(R.string.nnyc_privacy_recovered));
+                    }
+                    failed.accept(e);
                 });
             }
         }, "nnyc-privacy").start();
@@ -2024,6 +2064,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         streamView.removeCallbacks(renewSessionPrivacy);
         if (!sessionPrivacyRequested) return null;
         sessionPrivacyRequested = false;
+        privacyLease.cleared();
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
         String address = getIntent().getStringExtra(EXTRA_HOST);
         if (uuid == null || address == null) return null;
@@ -2856,11 +2897,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         next.putExtra(EXTRA_PRESERVE_RUNNING_APP, true);
         displayedFailureDialog = true;
         stopConnection(() -> {
-            if (sessionInForeground && !isFinishing() && !isDestroyed()) {
+            boolean ready = next.hasExtra(EXTRA_QUALITY_ATTEMPTS) ||
+                    com.limelight.computers.ConnectionRoutes.refresh(getApplicationContext(), next);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 // Game is singleTask. Retire this instance before opening its replacement.
+                boolean launch = sessionInForeground && ready;
                 finish();
-                startActivity(next);
-            }
+                if (launch) startActivity(next);
+                else if (!ready) Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_LONG).show();
+            });
         });
     }
 
@@ -2901,7 +2947,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             try { privacyRelease.join(); }
                             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
                         }
-                        runOnUiThread(afterDisconnect);
+                        afterDisconnect.run();
                     }
                 }
             }.start();
@@ -3096,6 +3142,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connected = true;
                 String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
                 RecentStreamHost.record(Game.this, uuid);
+                if (!"127.0.0.1".equals(getIntent().getStringExtra(EXTRA_HOST)))
+                    com.limelight.preferences.ManagedTunnel.directConnected(uuid);
                 if (isPrivacyRemembered(uuid) && getIntent().hasExtra(EXTRA_SERVER_CERT)) {
                     setPrivacyScreen(true, false, null);
                 }

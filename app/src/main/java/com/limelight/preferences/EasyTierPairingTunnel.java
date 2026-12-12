@@ -18,11 +18,15 @@ public final class EasyTierPairingTunnel implements AutoCloseable {
                 !invitation.isFresh(System.currentTimeMillis() / 1000)) {
             throw new IllegalArgumentException("A current EasyTier invitation is required");
         }
+        return resume(invitation, UUID.randomUUID());
+    }
+
+    static synchronized EasyTierPairingTunnel resume(AssistedPairingCode invitation, UUID instance) throws IOException {
         if (active != null) {
             throw new IOException("An EasyTier connection is already active");
         }
 
-        String config = EasyTierStreamForwarding.configuration(invitation, UUID.randomUUID());
+        String config = EasyTierStreamForwarding.configuration(invitation, instance);
         try {
             if (EasyTierJNI.runNetworkInstance(config) != 0) {
                 throw new IOException("EasyTier could not start the forwarding instance");

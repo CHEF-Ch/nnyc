@@ -28,7 +28,7 @@ internal sealed class EasyTierPairingInvitation : IAsyncDisposable
 
     internal static async Task<EasyTierPairingInvitation> CreateAsync(EasyTierCredentialClient issuer,
         IPAddress host, IPAddress controller, string network, string peer, string fingerprint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IPAddress? direct = null)
     {
         string pin = RandomNumberGenerator.GetInt32(10000).ToString("D4", CultureInfo.InvariantCulture);
         string request = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
@@ -39,7 +39,7 @@ internal sealed class EasyTierPairingInvitation : IAsyncDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             string code = HostCode.PairingWithEasyTier(host, pin, request, fingerprint,
-                expires.ToUnixTimeSeconds(), network, controller, credential.Secret, peer);
+                expires.ToUnixTimeSeconds(), network, controller, credential.Secret, peer, direct: direct);
             return new(issuer, credential.Id, code, pin, request, expires);
         }
         catch
@@ -51,9 +51,13 @@ internal sealed class EasyTierPairingInvitation : IAsyncDisposable
 
     internal void MarkApproved() => Interlocked.CompareExchange(ref state, 1, 0);
 
+    internal bool Approved => Volatile.Read(ref state)==1;
+    internal bool CanEnroll => Volatile.Read(ref state)!=2 &&
+        DateTimeOffset.UtcNow < (Approved ? Expires.AddSeconds(25) : Expires);
+
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref state, 2) != 0) return;
+        if (Interlocked.CompareExchange(ref state, 2, 0) != 0) return;
         await TryRevokeAsync(issuer, credentialId);
     }
 

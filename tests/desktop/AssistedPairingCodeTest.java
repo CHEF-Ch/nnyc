@@ -47,6 +47,13 @@ public final class AssistedPairingCodeTest {
         String v4 = code.replace("192.0.2.21", "10.138.239.1").replace("/v2?", "/v4?")
                 + "&network=nnyc-fixture&client=10.138.239.2&credential=" + credential
                 + "&peer=" + peer + "&relay=" + relay;
+        String v5 = v4.replace("/v4?", "/v5?") + "&direct=192.168.1.24";
+        check("192.168.1.24".equals(AssistedPairingCode.parse(v5).easyTier.direct), "combined LAN invitation");
+        check(AssistedPairingCode.parse(v5.replace("/v5?", "/v4?")) == null, "legacy QR grammar unchanged");
+        check(AssistedPairingCode.parse(v4.replace("/v4?", "/v5?")) == null, "combined QR requires a LAN hint");
+        for (String invalid : new String[]{"127.0.0.1", "169.254.1.1", "224.0.0.1", "0.0.0.0",
+                "10.0.0.1:5555", "invalid", "10.0.0.1&direct=10.0.0.2"})
+            check(AssistedPairingCode.parse(v5.replace("192.168.1.24", invalid)) == null, "invalid LAN hint");
         AssistedPairingCode firstPair = AssistedPairingCode.parse(v4);
         check(firstPair != null && firstPair.easyTier != null && firstPair.fallbackAddress == null, "v4 profile");
         check(firstPair.authority.equals("10.138.239.1:47989") && firstPair.hostFingerprint.equals(cert)
@@ -87,9 +94,9 @@ public final class AssistedPairingCodeTest {
                 "padded native key");
         check(config.contains("[[peer]]\nuri = \"" + peer + "\"\n[[peer]]\nuri = \"" + relay + "\"\n"),
                 "primary and backup bootstrap");
-        checkPorts(config, "tcp", new int[] {47984, 47989, 48010});
+        checkPorts(config, "tcp", new int[] {47984, 47989, 48010, 48091});
         checkPorts(config, "udp", new int[] {47998, 47999, 48000});
-        check(config.split("\\[\\[port_forward\\]\\]", -1).length == 7, "only six forwarded ports");
+        check(config.split("\\[\\[port_forward\\]\\]", -1).length == 8, "only seven forwarded ports");
         check(config.contains("[flags]\nno_tun = true\n") && config.contains("p2p_only = true\n"), "P2P without a TUN");
         check(!config.contains("network_secret") && !config.contains(":47990") && !config.contains("0.0.0.0/0"),
                 "no shared secret, management port or default route");
@@ -107,7 +114,7 @@ public final class AssistedPairingCodeTest {
         for (int port : ports) {
             check(config.contains("[[port_forward]]\nproto = \"" + protocol + "\"\n"
                     + "bind_addr = \"127.0.0.1:" + port + "\"\n"
-                    + "dst_addr = \"10.138.239.1:" + port + "\"\n"), protocol + " forward " + port);
+                    + "dst_addr = \"10.138.239.1:" + (port == 47998 ? 48198 : port) + "\"\n"), protocol + " forward " + port);
         }
     }
 

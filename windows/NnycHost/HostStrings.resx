@@ -208,7 +208,7 @@
     <value>无法完成本机检查。请确认网络和 Sunshine 服务，再刷新地址。</value>
   </data>
   <data name="HostPairingHint" xml:space="preserve">
-    <value>首次连接请在这里开始扫码配对。已有配对的设备可直接连接，或显示手动地址码。</value>
+    <value>点击「开始扫码配对」添加设备。需要跨网时勾选「同时授权跨网连接」。数字 PIN 和手动地址在「高级选项」中。</value>
   </data>
   <data name="HostReachabilityHint" xml:space="preserve">
     <value>本机 Sunshine 已响应。控制端是否可达还取决于网络和防火墙。</value>
@@ -573,6 +573,9 @@
   <data name="ToolsButtonPaused" xml:space="preserve">
     <value>设备工具 · 已暂停</value>
   </data>
+  <data name="ToolsAddressPrivacyActive" xml:space="preserve">
+    <value>隐私屏正在使用，无法切换监听地址。请先关闭隐私屏再切换。</value>
+  </data>
   <data name="ToolsButtonRunning" xml:space="preserve">
     <value>设备工具 · 运行中</value>
   </data>
@@ -681,7 +684,7 @@
     <value>无法使用随附的 EasyTier 安装包。</value>
   </data>
   <data name="EasyTierOpen" xml:space="preserve">
-    <value>EasyTier</value>
+    <value>独立 EasyTier</value>
   </data>
   <data name="EasyTierOpenFailed" xml:space="preserve">
     <value>无法打开 EasyTier。{0}</value>

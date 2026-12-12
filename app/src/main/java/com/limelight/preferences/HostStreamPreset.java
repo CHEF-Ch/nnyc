@@ -89,8 +89,13 @@ public final class HostStreamPreset {
         }
     }
 
-    /** Called after MediaCodecHelper initialization. Returns the index for a decoder-init retry. */
-    public static int apply(Activity activity, String uuid, PreferenceConfiguration config, int startIndex) {
+    /**
+     * Called after MediaCodecHelper initialization. Returns the index for a decoder-init retry.
+     * {@code tunnel} caps the saved selection before decoder candidates are computed, so an
+     * embedded tunnel never offers a candidate above 720p30/3 Mbps. Direct hosts are untouched.
+     */
+    public static int apply(Activity activity, String uuid, PreferenceConfiguration config, int startIndex,
+                            boolean tunnel) {
         Selection overrides = read(activity, uuid);
         int resolution = indexOf(WIDTHS, overrides.width());
         if (resolution != 0) {
@@ -101,6 +106,15 @@ public final class HostStreamPreset {
         if (overrides.bitrate() > 0) config.bitrate = overrides.bitrate();
         if (overrides.audio() == AUDIO_MUTED) config.playHostAudio = false;
         else if (overrides.audio() == AUDIO_BOTH) config.playHostAudio = true;
+
+        if (tunnel) {
+            VideoQualityFallback.Mode capped = VideoQualityFallback.limitForTunnel(
+                    new VideoQualityFallback.Mode(config.width, config.height, config.fps));
+            config.width = capped.width();
+            config.height = capped.height();
+            config.fps = capped.fps();
+            config.bitrate = Math.min(config.bitrate, VideoQualityFallback.TUNNEL_BITRATE_CAP);
+        }
 
         List<MediaCodecInfo.VideoCapabilities> decoders = playbackCapabilities(config.videoFormat);
         var modes = VideoQualityFallback.candidates(new VideoQualityFallback.Mode(config.width, config.height, config.fps));

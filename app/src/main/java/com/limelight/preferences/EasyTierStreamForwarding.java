@@ -7,7 +7,7 @@ import java.util.UUID;
 public final class EasyTierStreamForwarding {
     public static final String LOCAL_HOST = "127.0.0.1";
 
-    private static final int[] TCP_PORTS = {47984, 47989, 48010};
+    private static final int[] TCP_PORTS = {47984, 47989, 48010, 48091};
     private static final int[] UDP_PORTS = {47998, 47999, 48000};
 
     private EasyTierStreamForwarding() {
@@ -57,7 +57,7 @@ public final class EasyTierStreamForwarding {
             config.append("[[port_forward]]\n")
                     .append("proto = \"").append(protocol).append("\"\n")
                     .append("bind_addr = \"").append(LOCAL_HOST).append(':').append(port).append("\"\n")
-                    .append("dst_addr = \"").append(host).append(':').append(port).append("\"\n");
+                    .append("dst_addr = \"").append(host).append(':').append(port == 47998 ? 48198 : port).append("\"\n");
         }
     }
 }

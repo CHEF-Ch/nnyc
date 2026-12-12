@@ -1,4 +1,4 @@
-param([string]$GradleExecutable, [switch]$Offline)
+param([string]$GradleExecutable, [switch]$Offline, [string]$EasyTierNativeDir)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -21,11 +21,17 @@ $null = New-Item -ItemType Directory -Path $classes
 Push-Location -LiteralPath $repo
 try {
     $gradleArgs = @('--console=plain', ':app:assembleNonRootDebug')
+    if ($EasyTierNativeDir) {
+        $nativeDir = (Get-Item -LiteralPath $EasyTierNativeDir).FullName
+        $gradleArgs += @("-PnnycEasyTierNativeDir=$nativeDir", ':app:assembleNonRootDebugAndroidTest')
+    }
     if ($Offline) { $gradleArgs += '--offline' }
     & $GradleExecutable @gradleArgs
     if ($LASTEXITCODE) { throw 'Android APK build failed' }
     $src = 'app/src/main/java/com/limelight'
     $files = @(
+        "$src/computers/RouteSelector.java"
+        'tests/desktop/RouteSelectorTest.java'
         "$src/NativeTouchContacts.java"
         "$src/SessionPanelLayout.java"
         'tests/desktop/SessionPanelLayoutTest.java'
@@ -35,6 +41,8 @@ try {
         'tests/desktop/SessionLaunchActionTest.java'
         "$src/preferences/VideoQualityFallback.java"
         'tests/desktop/VideoQualityFallbackTest.java'
+        "$src/devicetools/PrivacyLeaseState.java"
+        'tests/desktop/PrivacyLeaseStateTest.java'
         "$src/preferences/HostCode.java"
         "$src/preferences/AssistedPairingCode.java"
         "$src/preferences/EasyTierStreamForwarding.java"
@@ -44,9 +52,9 @@ try {
     $files += (Get-ChildItem -LiteralPath "$src/binding/input/touch", 'tests/emulated-touch/fixtures' -Filter '*.java').FullName
     & $javac -encoding UTF-8 -d $classes @files
     if ($LASTEXITCODE) { throw 'Java test compilation failed' }
-    foreach ($suite in @('com.limelight.NativeTouchContactsTest', 'com.limelight.SessionPanelLayoutTest',
+    foreach ($suite in @('com.limelight.computers.RouteSelectorTest', 'com.limelight.NativeTouchContactsTest', 'com.limelight.SessionPanelLayoutTest',
             'com.limelight.nvstream.SessionLaunchActionTest', 'com.limelight.preferences.VideoQualityFallbackTest',
-            'PointerReleaseTest', 'AssistedPairingCodeTest')) {
+            'PointerReleaseTest', 'AssistedPairingCodeTest', 'com.limelight.devicetools.PrivacyLeaseStateTest')) {
         & $java -cp $classes $suite
         if ($LASTEXITCODE) { throw "$suite failed" }
     }

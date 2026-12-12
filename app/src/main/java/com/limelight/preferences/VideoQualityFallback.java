@@ -7,12 +7,30 @@ import java.util.function.Predicate;
 public final class VideoQualityFallback {
     public record Mode(int width, int height, int fps) {}
 
+    /** Ceiling for the app-local tunnel, whose loopback forwarder must not queue large bursts. */
+    public static final int TUNNEL_BITRATE_CAP = 3000;
+    private static final int TUNNEL_LONG_EDGE = 1280;
+    private static final int TUNNEL_SHORT_EDGE = 720;
+    private static final int TUNNEL_FPS_CAP = 30;
+
     private static final int[] LOWER_RATES = {120, 90, 60, 45, 30, 24};
     private static final int[][] RESOLUTIONS = {
             {3840, 2160}, {2560, 1440}, {1920, 1080}, {1280, 720}, {854, 480}, {640, 360}
     };
 
     private VideoQualityFallback() {}
+
+    /**
+     * Caps an embedded tunnel stream at 720p30. Orientation is preserved and a smaller
+     * request is never upscaled, so the tunnel cannot ask for more than it did before.
+     */
+    public static Mode limitForTunnel(Mode requested) {
+        boolean portrait = requested.height() > requested.width();
+        int maxWidth = portrait ? TUNNEL_SHORT_EDGE : TUNNEL_LONG_EDGE;
+        int maxHeight = portrait ? TUNNEL_LONG_EDGE : TUNNEL_SHORT_EDGE;
+        return new Mode(Math.min(requested.width(), maxWidth), Math.min(requested.height(), maxHeight),
+                Math.min(requested.fps(), TUNNEL_FPS_CAP));
+    }
 
     public static List<Mode> candidates(Mode requested) {
         var candidates = new ArrayList<Mode>();

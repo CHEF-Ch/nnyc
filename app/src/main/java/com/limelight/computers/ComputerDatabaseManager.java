@@ -43,6 +43,15 @@ public class ComputerDatabaseManager {
 
     private SQLiteDatabase computerDb;
 
+    private ComputerDatabaseManager(SQLiteDatabase database) { computerDb = database; }
+
+    static ComputerDetails lookup(Context context, String uuid) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(COMPUTER_DB_NAME).getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
+            return new ComputerDatabaseManager(db).getComputerByUUID(uuid);
+        }
+    }
+
     public ComputerDatabaseManager(Context c) {
         try {
             // Create or open an existing DB
@@ -107,6 +116,18 @@ public class ComputerDatabaseManager {
                 address.getString(AddressFields.ADDRESS), address.getInt(AddressFields.PORT));
     }
 
+    // Only a completed pairing or a verified HTTPS session may change an existing pin.
+    public boolean savePairing(String uuid, X509Certificate certificate) {
+        ContentValues values = new ContentValues();
+        try {
+            values.put(SERVER_CERT_COLUMN_NAME, certificate.getEncoded());
+            return computerDb.update(COMPUTER_TABLE_NAME, values, COMPUTER_UUID_COLUMN_NAME+"=?",
+                    new String[]{uuid}) == 1;
+        } catch (CertificateEncodingException | SQLiteException e) {
+            return false;
+        }
+    }
+
     public boolean updateComputer(ComputerDetails details) {
         ContentValues values = new ContentValues();
         values.put(COMPUTER_UUID_COLUMN_NAME, details.uuid);
@@ -124,6 +145,10 @@ public class ComputerDatabaseManager {
         }
 
         values.put(MAC_ADDRESS_COLUMN_NAME, details.macAddress);
+        // Discovery may be completing a poll begun before the handshake finished.
+        // Refresh metadata without replacing a newer certificate.
+        if (computerDb.update(COMPUTER_TABLE_NAME, values, COMPUTER_UUID_COLUMN_NAME+"=?",
+                new String[]{details.uuid}) > 0) return true;
         try {
             if (details.serverCert != null) {
                 values.put(SERVER_CERT_COLUMN_NAME, details.serverCert.getEncoded());
@@ -135,7 +160,7 @@ public class ComputerDatabaseManager {
             values.put(SERVER_CERT_COLUMN_NAME, (byte[])null);
             e.printStackTrace();
         }
-        return -1 != computerDb.insertWithOnConflict(COMPUTER_TABLE_NAME, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        return -1 != computerDb.insertWithOnConflict(COMPUTER_TABLE_NAME, null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     private ComputerDetails getComputerFromCursor(Cursor c) {
