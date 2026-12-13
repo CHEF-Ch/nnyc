@@ -11,6 +11,58 @@ using NnycHost;
 
 internal static class DeviceToolsTests
 {
+    internal static async Task VerifyDashboardAsync()
+    {
+        using var host = new HostWindow(startServices: false) { ShowInTaskbar = false, Opacity = 0 };
+        using var certificate = CreateCertificate("host");
+        using var pad = CreateCertificate("pad");
+        string pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
+        var bindings = new ToolBindings(0, () => new X509Certificate2(certificate),
+            peer => peer.GetCertHashString() == pad.GetCertHashString());
+        var fixture = Directory.CreateTempSubdirectory("nnyc-host-test-");
+        try
+        {
+            var settings = new ShareFolderSettings(fixture.FullName);
+            string folder = fixture.CreateSubdirectory("shared").FullName;
+            Check(settings.Save(folder), "stage dashboard settings");
+            host.Show();
+            var tools = new HostServices(host, IPAddress.Loopback, settings, bindings);
+            host.StartTools(tools);
+            int port = tools.Port!.Value;
+            int proxy = tools.TunnelPort!.Value;
+            async Task Ping(int p) => Check(IsOk(await RequestAsync(p, pin, pad, new { operation = "status" })),
+                "paired client can reach the host while hidden");
+            var tabs = host.Controls.Find("ToggleTools", true).Single().Parent;
+            while (tabs is not TabControl && tabs != null) tabs = tabs.Parent;
+            var pages = (TabControl)tabs!;
+            Check(pages.TabCount == 3, "unified host management pages");
+            pages.SelectedIndex = 2;
+            pages.SelectedIndex = 1;
+            Button ButtonNamed(string name) => (Button)host.Controls.Find(name, true).Single();
+            ButtonNamed("ToTray").PerformClick();
+            Check(!host.Visible && !host.IsDisposed, "hide to tray keeps dashboard alive");
+            await Ping(port);
+            await Ping(proxy);
+            host.Show();
+            host.Close();
+            Check(!host.IsDisposed && !host.Visible && tools.Port == port, "title bar close keeps the listener");
+            await Ping(port);
+            host.Show();
+            ButtonNamed("ToggleTools").PerformClick();
+            Check(!tools.Running && !tools.TunnelAvailable, "explicit pause shuts both endpoints");
+            pages.SelectedIndex = 0;
+            pages.SelectedIndex = 1;
+            Check(!tools.Running, "tabs preserve pause state");
+            ButtonNamed("ToggleTools").PerformClick();
+            await Ping(tools.Port!.Value);
+            Check(tools.Folder == folder, "resume retains the shared folder");
+            host.ExitHost();
+            Check(host.IsDisposed && !tools.Running && !tools.TunnelAvailable, "exit releases the host");
+            Console.WriteLine("PASS host tabs, tray, close, authenticated LAN and proxy requests, pause, resume and exit.");
+        }
+        finally { fixture.Delete(true); }
+    }
+
     internal static async Task RunAsync()
     {
         DirectoryInfo folder = Directory.CreateTempSubdirectory("nnyc-tools-test-");
@@ -118,6 +170,9 @@ internal static class DeviceToolsTests
             }
             await CheckNestedShareAsync(folder, share, target, port, pin, clientCertificate);
             await CheckUnavailableShareAsync(folder);
+            CheckShareFolderSettings(folder);
+            await CheckShareFolderRulesAsync(folder);
+            CheckShareFolderPersistenceAsync(folder);
             try
             {
                 _ = await RequestAsync(port, new string('A', 64), clientCertificate, new { operation = "status" });
@@ -209,16 +264,16 @@ internal static class DeviceToolsTests
         string pin = hostCertificate.GetCertHashString(HashAlgorithmName.SHA256);
         string library = fixture.CreateSubdirectory("unavailable-library").FullName;
 
-        DeviceToolsServer Serve(string shareFolder) => new(IPAddress.Loopback, shareFolder,
+        DeviceToolsServer Serve(string? shareFolder, bool createFolder = false) => new(IPAddress.Loopback, shareFolder,
             (operation, _, _) => Task.FromResult(operation == "privacy-test" ? "trial" : "off"),
             new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer),
-            port: 0, screensavers: new PrivacyScreensavers(library));
+            port: 0, screensavers: new PrivacyScreensavers(library), createFolder: createFolder);
         async Task<JsonElement> Ask(DeviceToolsServer server, object request) =>
             await RequestAsync(server.Port, pin, clientCertificate, request);
 
         // A missing share folder must not stop authenticated tools, privacy or the embedded tunnel.
         string missing = Path.Combine(fixture.FullName, "detached", "shared");
-        using (var server = Serve(missing))
+        using (var server = Serve(missing, createFolder: true))
         {
             Check(IsOk(await Ask(server, new { operation = "status" })),
                 "authenticated tools start without a share folder");
@@ -229,6 +284,80 @@ internal static class DeviceToolsTests
             Check(IsOk(firstListing) && firstListing.GetProperty("entries").GetArrayLength() == 0,
                 "the first file operation creates the missing share folder on demand");
             Check(Directory.Exists(missing), "the share folder exists only after a file operation asked for it");
+        }
+
+        // A chosen folder is never recreated, so a vanished folder cannot silently reappear empty.
+        string vanished = Path.Combine(fixture.FullName, "vanished-share");
+        using (var server = Serve(vanished))
+        {
+            Check(IsOk(await Ask(server, new { operation = "status" })), "tools start for a folder that is never created");
+            foreach (object request in new object[]
+                {
+                    new { operation = "list", offset = 0 },
+                    new { operation = "upload", name = "vanished.txt", size = 1, sha256 = new string('a', 64) },
+                    new { operation = "download", name = "vanished.txt" }
+                })
+            {
+                JsonElement reply = await Ask(server, request);
+                Check(!IsOk(reply) && reply.GetProperty("error").GetString() == HostText.Get("ShareFolderUnavailable"),
+                    "a vanished chosen folder reports the share folder error");
+            }
+            Check(!Directory.Exists(vanished), "a vanished chosen folder is not recreated on demand");
+        }
+
+        using (var disabled = Serve(null))
+        {
+            Check(IsOk(await Ask(disabled, new { operation = "status" })), "tools available with sharing disabled");
+            Check(!IsOk(await Ask(disabled, new { operation = "list", offset = 0 })), "disabled share refuses access");
+        }
+
+        // Retargeting a running server keeps it serving without a restart.
+        string intact = fixture.CreateSubdirectory("retarget-share").FullName;
+        using (var server = Serve(intact))
+        {
+            Check(IsOk(await Ask(server, new { operation = "status" })), "server serves before a folder change");
+            server.UpdateFolder(vanished, createAllowed: false);
+            Check(server.Folder == vanished, "the served folder is swapped in place");
+            Check(!IsOk(await Ask(server, new { operation = "list", offset = 0 })),
+                "the swapped folder is validated by the next file operation");
+            server.UpdateFolder(intact, createAllowed: false);
+            Check(IsOk(await Ask(server, new { operation = "list", offset = 0 })), "the original folder still serves");
+        }
+
+        var remembered = new ShareFolderSettings(fixture.CreateSubdirectory("remote-settings").FullName);
+        DeviceToolsServer? target = null;
+        Task<string> Switch(string path, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!remembered.Save(path)) throw new InvalidDataException();
+            target!.UpdateFolder(path, false);
+            return Task.FromResult(path);
+        }
+        using (target = new DeviceToolsServer(IPAddress.Loopback, null, (_, _, _) => Task.FromResult("off"),
+            new X509Certificate2(hostCertificate), peer => DeviceToolsIdentity.IsPairedClient(statePath, peer),
+            port: 0, changeFolder: Switch))
+        {
+            Check((await Ask(target, new { operation = "status" })).GetProperty("canSwitchFolder").GetBoolean(),
+                "paired clients can detect folder switching");
+            Check((await Ask(target, new { operation = "share-folders" })).GetProperty("current").GetString() == "",
+                "a missing share can be repaired remotely");
+            File.WriteAllText(Path.Combine(intact, "from-other-root.txt"), "fixture");
+            Check(IsOk(await Ask(target, new { operation = "share-switch", name = intact })) &&
+                remembered.Load() == intact && target.Folder == intact, "accept a direct PC path without enrollment");
+            foreach (string bad in new[] { vanished, Path.GetPathRoot(intact)!, "..", @"\\example\share",
+                Path.Combine(intact, "..", Path.GetFileName(intact)), intact + ":stream", intact + "\0" })
+                Check(!IsOk(await Ask(target, new { operation = "share-switch", name = bad })) &&
+                    target.Folder == intact && remembered.Load() == intact, "invalid destination leaves root unchanged");
+            foreach (string op in new[] { "upload", "download", "download-nested" })
+            {
+                var stale = await Ask(target, new { operation = op, expectedRoot = vanished, name = "from-other-root.txt" });
+                Check(!IsOk(stale) && stale.GetProperty("error").GetString() == HostText.Get("ShareFolderChanged"),
+                    "a stale listing cannot transfer to or from another device's new root");
+            }
+            var listing = await Ask(target, new { operation = "list", offset = 0 });
+            Check(listing.GetProperty("root").GetString() == intact, "list includes the transfer root");
+            Check(listing.GetProperty("entries")[0].GetProperty("name").GetString() == "from-other-root.txt",
+                "remote switch changes the actual listing");
         }
 
         // A path that is not a directory must report a clear error rather than a generic failure.
@@ -280,6 +409,154 @@ internal static class DeviceToolsTests
                 "the reparse target is left alone");
         }
         finally { Directory.Delete(junction, false); }
+    }
+
+    private static void CheckShareFolderSettings(DirectoryInfo fixture)
+    {
+        string settingsDirectory = Path.Combine(fixture.FullName, "settings-atomic");
+        var settings = new ShareFolderSettings(settingsDirectory);
+        Check(settings.Load() == null && !File.Exists(settings.SettingsPath),
+            "no saved share folder before the first choice");
+        string first = fixture.CreateSubdirectory("chosen-one").FullName;
+        string second = fixture.CreateSubdirectory("chosen-two").FullName;
+
+        Check(settings.Save(first), "save a share folder choice");
+        Check(settings.Load() == first, "the choice is readable again");
+        Check(Directory.GetFiles(settingsDirectory, "*.tmp").Length == 0,
+            "an atomic save leaves no temporary file behind");
+        Check(new ShareFolderSettings(settingsDirectory).Load() == first,
+            "a fresh instance restores the choice, as after a restart or an upgrade");
+
+        Check(settings.Save(second) && settings.Load() == second, "a later choice replaces the earlier one");
+
+        File.WriteAllText(settings.SettingsPath, "{");
+        Check(settings.Load() == null, "a damaged record falls back to no saved choice");
+        File.WriteAllText(settings.SettingsPath, JsonSerializer.Serialize(new { version = 2, folder = first }));
+        Check(settings.Load() == null, "an unknown record version is ignored");
+        File.WriteAllText(settings.SettingsPath, JsonSerializer.Serialize(new { version = 1, folder = "relative\\share" }));
+        Check(settings.Load() == null, "a record without a full path is ignored");
+
+        // A failed write must leave the previous record and therefore the served folder untouched.
+        Check(settings.Save(first), "restore a valid record");
+        string blocked = Path.Combine(fixture.FullName, "settings-blocked");
+        File.WriteAllText(blocked, "not a directory");
+        var failing = new ShareFolderSettings(Path.Combine(blocked, "nnyc"));
+        Check(!failing.Save(second), "a failed save is reported instead of throwing");
+        Check(new ShareFolderSettings(settingsDirectory).Load() == first,
+            "a failed save keeps the previous saved folder");
+    }
+
+    private static async Task CheckShareFolderRulesAsync(DirectoryInfo fixture)
+    {
+        string ordinary = fixture.CreateSubdirectory("rules-target").FullName;
+        Check(ShareFolderRules.IsDefault(ShareFolderRules.DefaultFolder), "the built-in folder is recognized");
+        Check(!ShareFolderRules.IsDefault(ordinary), "a chosen folder is not the built-in folder");
+        string reason = "";
+        Check(ShareFolderRules.TryValidate(ordinary, out reason) && reason.Length == 0,
+            "an ordinary folder is accepted");
+
+        string root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        Check(!ShareFolderRules.TryValidate(root, out reason) && reason == HostText.Get("ToolsFolderDriveRoot"),
+            "a disk root is refused");
+        string missing = Path.Combine(fixture.FullName, "rules-missing");
+        Check(!ShareFolderRules.TryValidate(missing, out reason) && reason == HostText.Get("ToolsFolderMissing") &&
+            !Directory.Exists(missing), "a missing folder is refused and never created");
+        foreach (string unsafePath in new[]
+            {
+                "", "relative\\share", ordinary + "\\..\\" + Path.GetFileName(ordinary), ordinary + "\\a*b",
+                ordinary + "\\a?b", ordinary + "\\a|b"
+            })
+            Check(!ShareFolderRules.TryValidate(unsafePath, out reason) && reason == HostText.Get("ToolsFolderUnsafePath"),
+                "unsafe path refused: " + unsafePath);
+
+        string outside = fixture.CreateSubdirectory("rules-outside").FullName;
+        string link = Path.Combine(fixture.FullName, "rules-link");
+        using (var create = Process.Start(new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            Arguments = $"/d /c mklink /j \"{link}\" \"{outside}\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true
+        }) ?? throw new Exception("Cannot start junction fixture"))
+        {
+            await create.WaitForExitAsync();
+            Check(create.ExitCode == 0, "create rules junction");
+        }
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(outside, "child"));
+            Check(!ShareFolderRules.TryValidate(Path.Combine(link, "child"), out _), "junction in parent refused");
+            Check(!ShareFolderRules.TryValidate(link, out reason) && reason == HostText.Get("ToolsFolderReparsePoint"),
+                "a reparse point is refused as a share folder");
+        }
+        finally { Directory.Delete(link, false); }
+    }
+
+    // Runs on an STA thread because it builds the real device tools window; it never starts a listener.
+    private static void CheckShareFolderPersistenceAsync(DirectoryInfo fixture)
+    {
+        string settingsDirectory = fixture.CreateSubdirectory("share-settings").FullName;
+        string chosen = fixture.CreateSubdirectory("custom-share").FullName;
+        string vanished = Path.Combine(fixture.FullName, "gone-share");
+        string blocked = Path.Combine(fixture.FullName, "share-settings-blocked");
+        File.WriteAllText(blocked, "not a directory");
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var dispatcher = new Control();
+                var stored = new ShareFolderSettings(settingsDirectory);
+                Check(stored.Save(vanished), "stage a saved folder that no longer exists");
+                using (var window = new HostServices(dispatcher, IPAddress.Loopback, stored))
+                {
+                    window.RestoreFolder();
+                    Check(window.Folder == vanished, "the saved folder is restored verbatim");
+                    Check(!window.FolderUsable && window.FolderPrompt.Length > 0,
+                        "a vanished chosen folder asks the user to choose again");
+                    Check(!Directory.Exists(vanished), "restoring never creates the chosen folder");
+
+                    Check(!window.SelectFolder(Path.GetPathRoot(Environment.SystemDirectory)!),
+                        "a disk root is refused as a new choice");
+                    Check(window.Folder == vanished, "a refused choice keeps the previous folder");
+
+                    Check(window.SelectFolder(chosen), "an existing chosen folder is accepted");
+                    Check(window.Folder == chosen && stored.Load() == chosen,
+                        "an accepted folder is saved for the next start");
+                    Check(!window.SelectFolder(Path.Combine(chosen, "..", Path.GetFileName(chosen))) &&
+                        window.Folder == chosen, "an unsafe path never replaces the served folder");
+                }
+
+                using (var restored = new HostServices(dispatcher, IPAddress.Loopback, new ShareFolderSettings(settingsDirectory)))
+                {
+                    restored.RestoreFolder();
+                    Check(restored.FolderUsable && restored.Folder == chosen, "a restarted window serves the chosen folder");
+                }
+                File.WriteAllText(stored.SettingsPath, "{");
+                using (var damaged = new HostServices(dispatcher, IPAddress.Loopback, stored))
+                {
+                    damaged.RestoreFolder();
+                    Check(!damaged.FolderUsable, "a corrupt record must not expose another folder");
+                }
+
+                // A save that cannot be written keeps the original folder instead of half-applying it.
+                var unwritable = new ShareFolderSettings(Path.Combine(blocked, "nnyc"));
+                using (var window = new HostServices(dispatcher, IPAddress.Loopback, unwritable))
+                {
+                    window.RestoreFolder();
+                    string original = window.Folder;
+                    Check(!window.SelectFolder(chosen), "a failed save is reported to the user");
+                    Check(window.Folder == original, "a failed save keeps the original folder");
+                }
+            }
+            catch (Exception e) { error = e; }
+        })
+        { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!thread.Join(TimeSpan.FromSeconds(60))) throw new Exception("The share folder window fixture timed out");
+        if (error != null) throw error;
     }
 
     private static X509Certificate2 CreateCertificate(string name)

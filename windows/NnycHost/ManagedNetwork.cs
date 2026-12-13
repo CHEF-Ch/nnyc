@@ -206,6 +206,13 @@ internal sealed class ManagedNetwork : IDisposable
         await StartAsync(peer, token);
     }
 
+    internal async Task PauseAsync(CancellationToken token)
+    {
+        await gate.WaitAsync(token);
+        try { Stop(); }
+        finally { gate.Release(); }
+    }
+
     internal async Task<string> StatusAsync(CancellationToken token)
     {
         if (!Running) return "未启动。请确认引导节点后点击扫码组网。";

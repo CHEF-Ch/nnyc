@@ -58,7 +58,10 @@ public final class DeviceToolsClient implements AutoCloseable {
         final Entry[] entries;
         final int nextOffset;
 
-        Listing(Entry[] entries, int nextOffset) {
+        final String root;
+
+        Listing(Entry[] entries, int nextOffset, String root) {
+            this.root = root;
             this.entries = entries;
             this.nextOffset = nextOffset;
         }
@@ -90,6 +93,7 @@ public final class DeviceToolsClient implements AutoCloseable {
     private static final int PORT = 48091;
 
     private final String address;
+    private final String expectedRoot;
     private final String uuid;
     private final SharedPreferences hosts;
     private final AndroidCryptoProvider crypto;
@@ -97,7 +101,12 @@ public final class DeviceToolsClient implements AutoCloseable {
     private volatile boolean cancelled;
 
     public DeviceToolsClient(Context context, String uuid, String address) {
+        this(context, uuid, address, "");
+    }
+
+    DeviceToolsClient(Context context, String uuid, String address, String expectedRoot) {
         this.address = address;
+        this.expectedRoot = expectedRoot;
         this.uuid = uuid;
         this.hosts = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
         this.crypto = new AndroidCryptoProvider(context.getApplicationContext());
@@ -119,7 +128,7 @@ public final class DeviceToolsClient implements AutoCloseable {
         JSONObject header = request(operation);
         if (name != null) header.put("name", name);
         if (session != null) header.put("session", session);
-        try (SSLSocket socket = connect()) {
+        try (SSLSocket socket = connect("privacy-renew".equals(operation))) {
             writeFrame(new DataOutputStream(socket.getOutputStream()), header);
             return readFrame(new DataInputStream(socket.getInputStream()));
         }
@@ -182,7 +191,7 @@ public final class DeviceToolsClient implements AutoCloseable {
             int next = reply.has("nextOffset") && !reply.isNull("nextOffset")
                     ? reply.getInt("nextOffset") : -1;
             if (next >= 0 && next <= offset) throw new IOException("Invalid next page offset.");
-            return new Listing(entries, next);
+            return new Listing(entries, next, reply.optString("root"));
         }
         // Older Windows hosts only understand a root listing and answer with "files".
         if (directory.isEmpty() && offset == 0 && reply.has("files")) {
@@ -192,7 +201,7 @@ public final class DeviceToolsClient implements AutoCloseable {
                 JSONObject item = items.getJSONObject(i);
                 entries[i] = new Entry(item.getString("name"), false, item.getLong("size"));
             }
-            return new Listing(entries, -1);
+            return new Listing(entries, -1, "");
         }
         throw new ListingUnsupported();
     }
@@ -255,10 +264,16 @@ public final class DeviceToolsClient implements AutoCloseable {
     }
 
     private JSONObject request(String op) throws JSONException {
-        return new JSONObject().put("operation", op);
+        JSONObject header = new JSONObject().put("operation", op);
+        if (!expectedRoot.isEmpty()) header.put("expectedRoot", expectedRoot);
+        return header;
     }
 
     private SSLSocket connect() throws GeneralSecurityException, IOException {
+        return connect(false);
+    }
+
+    private SSLSocket connect(boolean renewal) throws GeneralSecurityException, IOException {
         SSLContext context = SSLContext.getInstance("TLS");
         X509KeyManager keyManager = new X509KeyManager() {
             @Override public String chooseClientAlias(String[] types, Principal[] issuers, Socket socket) { return "Limelight-RSA"; }
@@ -287,8 +302,8 @@ public final class DeviceToolsClient implements AutoCloseable {
         active = socket;
         try {
             if (cancelled) throw new InterruptedIOException();
-            socket.connect(new InetSocketAddress(address, PORT), 5000);
-            socket.setSoTimeout(15000);
+            socket.connect(new InetSocketAddress(address, PORT), renewal ? 3000 : 5000);
+            socket.setSoTimeout(renewal ? 4000 : 15000);
             socket.startHandshake();
             String hash = fingerprint((X509Certificate) socket.getSession().getPeerCertificates()[0]);
             synchronized (DeviceToolsClient.class) {

@@ -28,14 +28,8 @@ import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
-import com.limelight.preferences.HostStreamPreset;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.RecentStreamHost;
-import com.limelight.devicetools.DeviceToolsClient;
-import com.limelight.devicetools.PrivacyLeaseState;
-import com.limelight.devicetools.PrivacyLibraryActivity;
-import com.limelight.devicetools.PrivacyScreensaverCatalog;
-import com.limelight.devicetools.PrivacyScreensaverPicker;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamView;
 import com.limelight.utils.Dialog;
@@ -87,7 +81,6 @@ import android.widget.FrameLayout;
 import android.view.inputmethod.InputMethodManager;
 import android.graphics.Color;
 import android.widget.Button;
-import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -104,9 +97,6 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Locale;
-import java.util.UUID;
-import java.util.function.Consumer;
-import org.json.JSONObject;
 
 
 public class Game extends Activity implements SurfaceHolder.Callback,
@@ -178,43 +168,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView performanceOverlayView;
     private View sessionTools;
     private PopupWindow sessionMenu;
-    private volatile boolean sessionPrivacyRequested;
-    private final String privacySession = UUID.randomUUID().toString();
-    private final PrivacyLeaseState privacyLease = new PrivacyLeaseState();
-    private boolean privacyCommandPending;
-    private boolean privacyLeaseLost;
-    private void privacyWarning(String text) {
-        TextView warning = findViewById(R.id.privacyWarning);
-        if (warning == null) return;
-        warning.setText(text);
-        warning.setVisibility(text == null ? View.GONE : View.VISIBLE);
-    }
-    private final Runnable renewSessionPrivacy = () -> {
-        if (privacyLease.active() && connected) {
-            if (privacyCommandPending) schedulePrivacyRenewal();
-            else requestPrivacy("privacy-renew", null, result -> {
-                boolean stillOn = privacyLease.renewalSucceeded(!"off".equals(result.optString("state")));
-                sessionPrivacyRequested = stillOn;
-                if (stillOn) { privacyWarning(null); schedulePrivacyRenewal(); }
-                else {
-                    privacyLeaseLost = true;
-                    privacyWarning(getString(R.string.nnyc_privacy_recovered));
-                }
-            }, error -> {
-                if (!privacyLease.active()) return;
-                if (privacyLease.renewalFailed()) {
-                    privacyWarning(getString(R.string.nnyc_privacy_renew_failed,
-                            DeviceToolsClient.describeFailure(this, error)));
-                }
-                schedulePrivacyRenewal();
-            });
-        }
-    };
+    final SessionPrivacy privacy = new SessionPrivacy(this);
+    private final StreamRestart restart = new StreamRestart(this);
+    boolean streamConnected() { return connected; }
+    boolean sessionVisible() { return sessionInForeground; }
+
     private boolean pendingKeyboard;
-    private int nextQualityIndex = -1;
-    private static final String EXTRA_QUALITY_INDEX = "NnycQualityIndex";
-    private static final String EXTRA_QUALITY_ATTEMPTS = "NnycQualityAttempts";
-    private static final int MAX_QUALITY_RETRIES = 4;
     private int sessionPageId = R.id.nnyc_page_input;
     private boolean sessionInForeground;
 
@@ -291,11 +250,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         prefConfig = PreferenceConfiguration.readPreferences(this);
         GlPreferences glPrefs = GlPreferences.forDecoder(this);
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
-        // The embedded tunnel is capped before decoder candidates are computed; direct hosts stay untouched.
-        boolean tunneled = "127.0.0.1".equals(getIntent().getStringExtra(EXTRA_HOST)) &&
-                com.limelight.preferences.ManagedTunnel.owns(getIntent().getStringExtra(EXTRA_PC_UUID));
-        nextQualityIndex = HostStreamPreset.apply(this, getIntent().getStringExtra(EXTRA_PC_UUID), prefConfig,
-                getIntent().getIntExtra(EXTRA_QUALITY_INDEX, 0), tunneled);
+        boolean tunneled = com.limelight.computers.ConnectionRoutes.usesEmbeddedTunnel(getIntent());
+        restart.applyPreset(prefConfig, tunneled);
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         // Enter landscape unless we're on a square screen
@@ -1797,8 +1753,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         SessionPanel sessionPanel = new SessionPanel(parent, panel, left, top, width, maxHeight,
                 bounds.left + margin, bounds.right - margin);
         PopupWindow popup = sessionPanel.window;
-        configureSessionPages(panel, sessionPanel);
+        SessionHealth health = new SessionHealth(this, sessionPanel, panel.findViewById(R.id.nnyc_session_health));
+        configureSessionPages(panel, sessionPanel, health);
         popup.setOnDismissListener(() -> {
+            health.close();
             sessionMenu = null;
             if (connected && !isHidingOverlays) {
                 streamView.requestFocus();
@@ -1851,235 +1809,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_copy, KeyEvent.KEYCODE_C, KeyboardPacket.MODIFIER_CTRL);
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_paste, KeyEvent.KEYCODE_V, KeyboardPacket.MODIFIER_CTRL);
         bindSessionShortcut(panel, popup, R.id.nnyc_panel_undo, KeyEvent.KEYCODE_Z, KeyboardPacket.MODIFIER_CTRL);
-        panel.findViewById(R.id.nnyc_panel_reconnect).setOnClickListener(v -> {
-            popup.dismiss();
-            restartCurrentStream();
-        });
-        panel.findViewById(R.id.nnyc_panel_quality).setOnClickListener(v -> {
-            int action = R.id.nnyc_panel_quality;
-            if (sessionPanel.isExpanded(action)) { sessionPanel.collapse(); return; }
-            String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-            if (uuid == null) return;
-            LinearLayout content = newSessionSection();
-            HostStreamPreset.populateInline(this, content, uuid, sessionPanel::refresh, sessionPanel::collapse, () -> {
-                popup.dismiss();
-                restartCurrentStream();
-            });
-            sessionPanel.show(action, content);
-        });
+        restart.bind(panel, sessionPanel);
         panel.findViewById(R.id.nnyc_panel_disconnect).setOnClickListener(v -> {
             popup.dismiss();
             finish();
         });
         panel.findViewById(R.id.nnyc_panel_privacy).setOnClickListener(v -> {
             if (sessionPanel.isExpanded(R.id.nnyc_panel_privacy)) sessionPanel.collapse();
-            else openPrivacyTools(sessionPanel);
+            else privacy.openPrivacyTools(sessionPanel);
         });
 
         sessionMenu = popup;
         sessionPanel.open();
     }
 
-    private LinearLayout newSessionSection() {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        return content;
-    }
-
-    private void openPrivacyTools(SessionPanel panel) {
-        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        String address = getIntent().getStringExtra(EXTRA_HOST);
-        if (uuid == null || address == null || !getIntent().hasExtra(EXTRA_SERVER_CERT)) {
-            Toast.makeText(this, R.string.nnyc_tools_host_unavailable, Toast.LENGTH_LONG).show();
-            return;
-        }
-        LinearLayout content = newSessionSection();
-        content.addView(SessionPanel.caption(this, R.string.nnyc_privacy_loading));
-        panel.show(R.id.nnyc_panel_privacy, content);
-        loadPrivacyTools(panel, content, uuid, address);
-    }
-
-    private void loadPrivacyTools(SessionPanel panel, LinearLayout content, String uuid, String address) {
-        if (!connected || !panel.contains(content)) return;
-        Consumer<Exception> failed = error -> {
-            if (!panel.contains(content)) return;
-            content.removeAllViews();
-            TextView message = SessionPanel.caption(this, R.string.nnyc_tools_host_unavailable);
-            message.setText(DeviceToolsClient.describeFailure(this, error));
-            content.addView(message);
-            Button retry = SessionPanel.button(this, R.string.nnyc_privacy_retry);
-            content.addView(retry);
-            retry.setOnClickListener(view -> openPrivacyTools(panel));
-            panel.refresh();
-        };
-        if (!requestPrivacy("privacy-list", null, response -> {
-            if (!panel.contains(content)) return;
-            try { bindPrivacyTools(panel, content, uuid, address, PrivacyScreensaverCatalog.read(response)); }
-            catch (org.json.JSONException e) { failed.accept(e); }
-        }, failed)) content.postDelayed(() -> loadPrivacyTools(panel, content, uuid, address), 250);
-    }
-
-    private void bindPrivacyTools(SessionPanel panel, LinearLayout content, String uuid, String address,
-                                  PrivacyScreensaverCatalog catalog) {
-        content.removeAllViews();
-        boolean remembered = isPrivacyRemembered(uuid);
-        boolean active = catalog.active();
-        boolean enabled = active;
-        Button toggle = SessionPanel.button(this, enabled ? R.string.nnyc_tools_privacy_off : R.string.nnyc_privacy_on);
-        toggle.setSelected(active);
-        content.addView(toggle);
-        TextView privacyState = SessionPanel.caption(this, R.string.nnyc_privacy_state);
-        privacyState.setText(getString(R.string.nnyc_privacy_state,
-                getString(remembered ? R.string.nnyc_privacy_pref_on : R.string.nnyc_privacy_pref_off),
-                getString(active ? R.string.nnyc_privacy_active_on : R.string.nnyc_privacy_active_off)));
-        content.addView(privacyState);
-        Runnable reload = () -> {
-            if (panel.contains(content)) openPrivacyTools(panel);
-        };
-        toggle.setOnClickListener(view -> setPrivacyScreen(!enabled, true, reload));
-        if (!active && (remembered || privacyLeaseLost)) {
-            if (privacyLeaseLost) content.addView(SessionPanel.caption(this, R.string.nnyc_privacy_recovered));
-            Button retry = SessionPanel.button(this, R.string.nnyc_privacy_retry);
-            content.addView(retry);
-            retry.setOnClickListener(view -> setPrivacyScreen(true, false, reload));
-        }
-
-        Button change = SessionPanel.button(this, R.string.nnyc_privacy_change);
-        content.addView(change);
-        change.setOnClickListener(view -> {
-            LinearLayout gallery = newSessionSection();
-            Button back = SessionPanel.button(this, R.string.nnyc_tools_privacy);
-            gallery.addView(back);
-            back.setOnClickListener(ignored -> openPrivacyTools(panel));
-            gallery.addView(PrivacyScreensaverPicker.inline(this, uuid, address, catalog, panel.detailsWidth(), name ->
-                    requestPrivacy("privacy-select", name, response -> {
-                        if (panel.contains(gallery)) openPrivacyTools(panel);
-                    })));
-            panel.show(R.id.nnyc_panel_privacy, gallery);
-        });
-
-        boolean lock = lockAfterPrivacyDisconnect(uuid);
-        Button lockToggle = SessionPanel.button(this, lock ? R.string.nnyc_privacy_lock_enabled : R.string.nnyc_privacy_lock_disabled);
-        lockToggle.setSelected(lock);
-        content.addView(lockToggle);
-        if (lock) content.addView(SessionPanel.caption(this, R.string.nnyc_privacy_lock_explanation));
-        lockToggle.setOnClickListener(view -> {
-            Runnable save = () -> {
-                privacyPreferences().edit().putBoolean(uuid, !lock).apply();
-                reload.run();
-            };
-            if (sessionPrivacyRequested) requestPrivacy(lock ? "privacy-lock-off" : "privacy-lock-on", null, result -> save.run());
-            else save.run();
-        });
-        Button add = SessionPanel.button(this, R.string.nnyc_privacy_add);
-        content.addView(add);
-        content.addView(SessionPanel.caption(this, R.string.nnyc_privacy_add_after_stream));
-        add.setOnClickListener(view -> {
-            panel.window.dismiss();
-            startActivity(PrivacyLibraryActivity.intent(this, uuid, address));
-        });
-        panel.refresh();
-    }
-
-    private SharedPreferences privacyPreferences() {
-        return getSharedPreferences("nnyc-privacy", MODE_PRIVATE);
-    }
-
-    private boolean lockAfterPrivacyDisconnect(String uuid) {
-        return uuid != null && privacyPreferences().getBoolean(uuid, false);
-    }
-
-    private boolean isPrivacyRemembered(String uuid) {
-        return uuid != null && privacyPreferences().getBoolean(uuid + ".remember", false);
-    }
-
-    private void setPrivacyScreen(boolean enable, boolean remember, Runnable onChanged) {
-        if (privacyCommandPending) return;
-        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        if (enable) {
-            sessionPrivacyRequested = true;
-            privacyLease.requested();
-        }
-        boolean lock = lockAfterPrivacyDisconnect(uuid);
-        String operation = enable ? (lock ? "privacy-on-lock" : "privacy-on") : "privacy-off";
-        requestPrivacy(operation, null, result -> {
-            boolean stillOn = !"off".equals(result.optString("state"));
-            sessionPrivacyRequested = stillOn;
-            privacyLease.renewalSucceeded(stillOn);
-            privacyLeaseLost = false;
-            privacyWarning(null);
-            if (remember && uuid != null) {
-                privacyPreferences().edit().putBoolean(uuid + ".remember", sessionPrivacyRequested).apply();
-            }
-            streamView.removeCallbacks(renewSessionPrivacy);
-            if (sessionPrivacyRequested) schedulePrivacyRenewal();
-            if (onChanged != null) onChanged.run();
-        });
-    }
-
-    private void schedulePrivacyRenewal() {
-        streamView.removeCallbacks(renewSessionPrivacy);
-        streamView.postDelayed(renewSessionPrivacy, 15_000);
-    }
-
-    private void requestPrivacy(String operation, String name, Consumer<JSONObject> done) {
-        requestPrivacy(operation, name, done, this::showPrivacyFailure);
-    }
-
-    private boolean requestPrivacy(String operation, String name, Consumer<JSONObject> done, Consumer<Exception> failed) {
-        if (!connected || privacyCommandPending) return false;
-        privacyCommandPending = true;
-        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        String address = getIntent().getStringExtra(EXTRA_HOST);
-        boolean startingPrivacy = "privacy-on".equals(operation) || "privacy-on-lock".equals(operation);
-        new Thread(() -> {
-            try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
-                JSONObject result = client.command(operation, name, privacySession);
-                if (startingPrivacy && !connected) client.command("privacy-end", null, privacySession);
-                runOnUiThread(() -> {
-                    privacyCommandPending = false;
-                    if (connected && !isFinishing() && !isDestroyed()) done.accept(result);
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    privacyCommandPending = false;
-                    if (!connected || isFinishing() || isDestroyed()) return;
-                    if (startingPrivacy) {
-                        releaseSessionPrivacy("privacy-off");
-                        privacyLeaseLost = true;
-                        privacyWarning(getString(R.string.nnyc_privacy_recovered));
-                    }
-                    failed.accept(e);
-                });
-            }
-        }, "nnyc-privacy").start();
-        return true;
-    }
-
-    private void showPrivacyFailure(Exception problem) {
-        Toast.makeText(this, DeviceToolsClient.describeFailure(this, problem), Toast.LENGTH_LONG).show();
-    }
-
-    private Thread releaseSessionPrivacy(String operation) {
-        streamView.removeCallbacks(renewSessionPrivacy);
-        if (!sessionPrivacyRequested) return null;
-        sessionPrivacyRequested = false;
-        privacyLease.cleared();
-        String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
-        String address = getIntent().getStringExtra(EXTRA_HOST);
-        if (uuid == null || address == null) return null;
-        Thread release = new Thread(() -> {
-            try (var client = new DeviceToolsClient(getApplicationContext(), uuid, address)) {
-                client.command(operation, null, privacySession);
-            } catch (Exception ignored) {
-                // The host expires its own privacy lease if the controller is unreachable.
-            }
-        }, "nnyc-privacy-release");
-        release.start();
-        return release;
-    }
-
-    private void configureSessionPages(View panel, SessionPanel sessionPanel) {
+    private void configureSessionPages(View panel, SessionPanel sessionPanel, SessionHealth health) {
         int[] tabs = { R.id.nnyc_panel_tab_input, R.id.nnyc_panel_tab_keys, R.id.nnyc_panel_tab_session };
         int[] pages = { R.id.nnyc_page_input, R.id.nnyc_page_keys, R.id.nnyc_page_session };
         ScrollView scroll = panel.findViewById(R.id.nnyc_panel_scroll);
@@ -2089,6 +1833,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 panel.findViewById(tabs[i]).setSelected(active);
                 panel.findViewById(pages[i]).setVisibility(active ? View.VISIBLE : View.GONE);
             }
+            health.setVisible(sessionPageId == R.id.nnyc_page_session);
             if (sessionPageId == R.id.nnyc_page_keys) {
                 SessionKeypad.populate(panel.findViewById(R.id.nnyc_extended_keys), this::sendSessionShortcut);
             }
@@ -2885,29 +2630,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void stageComplete(String stage) {
     }
 
-    private void restartCurrentStream() {
-        if (!connected) return;
-        Intent next = new Intent(getIntent());
-        next.removeExtra(EXTRA_QUALITY_INDEX);
-        next.removeExtra(EXTRA_QUALITY_ATTEMPTS);
-        restartStream(next);
-    }
-
-    private void restartStream(Intent next) {
-        next.putExtra(EXTRA_PRESERVE_RUNNING_APP, true);
+    void prepareRestart(Runnable afterDisconnect) {
         displayedFailureDialog = true;
-        stopConnection(() -> {
-            boolean ready = next.hasExtra(EXTRA_QUALITY_ATTEMPTS) ||
-                    com.limelight.computers.ConnectionRoutes.refresh(getApplicationContext(), next);
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                // Game is singleTask. Retire this instance before opening its replacement.
-                boolean launch = sessionInForeground && ready;
-                finish();
-                if (launch) startActivity(next);
-                else if (!ready) Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_LONG).show();
-            });
-        });
+        stopConnection(afterDisconnect);
     }
 
     private void stopConnection() {
@@ -2918,7 +2643,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (connecting || connected) {
             releaseFingerInput();
             connecting = connected = false;
-            Thread privacyRelease = releaseSessionPrivacy("privacy-end");
+            Thread privacyRelease = privacy.end();
             pendingKeyboard = false;
             streamView.removeCallbacks(retryNativeTouchCancel);
             nativeContacts.clear();
@@ -2974,14 +2699,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if ("video stream establishment".equals(stage) && decoderRenderer != null
                 && decoderRenderer.didInitialConfigurationFail()) {
             runOnUiThread(() -> {
-                int attempts = getIntent().getIntExtra(EXTRA_QUALITY_ATTEMPTS, 0);
-                if (!displayedFailureDialog && connecting && sessionInForeground && !isFinishing()
-                        && nextQualityIndex != -1 && attempts < MAX_QUALITY_RETRIES) {
-                    Intent next = new Intent(getIntent());
-                    next.putExtra(EXTRA_QUALITY_INDEX, nextQualityIndex);
-                    next.putExtra(EXTRA_QUALITY_ATTEMPTS, attempts + 1);
-                    restartStream(next);
-                } else {
+                if (displayedFailureDialog || !connecting || !sessionInForeground || isFinishing()
+                        || !restart.tryLowerQuality()) {
                     showStageFailure(stage, portFlags, errorCode, MoonBridge.ML_TEST_RESULT_INCONCLUSIVE);
                 }
             });
@@ -3144,9 +2863,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 RecentStreamHost.record(Game.this, uuid);
                 if (!"127.0.0.1".equals(getIntent().getStringExtra(EXTRA_HOST)))
                     com.limelight.preferences.ManagedTunnel.directConnected(uuid);
-                if (isPrivacyRemembered(uuid) && getIntent().hasExtra(EXTRA_SERVER_CERT)) {
-                    setPrivacyScreen(true, false, null);
-                }
+                privacy.onConnected(uuid);
                 sessionTools.setVisibility(isHidingOverlays ? View.GONE : View.VISIBLE);
                 connecting = false;
                 updatePipAutoEnter();

@@ -3,14 +3,11 @@ package com.limelight.devicetools;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
-import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.OpenableColumns;
 import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
@@ -30,14 +27,9 @@ import com.limelight.R;
 import com.limelight.utils.UiHelper;
 
 import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -52,28 +44,17 @@ public final class DeviceToolsActivity extends Activity {
     private static final int PAGE_SIZE = 40;
     private static final int TAB_FILES = 0;
     private static final int TAB_HISTORY = 1;
-    private static final String HISTORY_STORE = "nnyc-device-tools-history";
-    private static final int HISTORY_LIMIT = 30;
-
-    private static final class HistoryEntry {
-        final String name;
-        final boolean upload;
-
-        HistoryEntry(String name, boolean upload) {
-            this.name = name;
-            this.upload = upload;
-        }
-    }
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<String> navigation = new ArrayList<>();
     private final List<DeviceToolsClient.Entry> entries = new ArrayList<>();
-    private final List<HistoryEntry> historyEntries = new ArrayList<>();
+    private final List<TransferHistory.Entry> historyEntries = new ArrayList<>();
 
     private DeviceToolsClient active;
     private String uuid;
     private String address;
     private String folder = "";
+    private String loadedRoot = "";
     private int nextOffset = -1;
     private int tab = TAB_FILES;
     private boolean busy;
@@ -103,6 +84,7 @@ public final class DeviceToolsActivity extends Activity {
     private Button sectionFiles;
     private Button sectionHistory;
     private Button upload;
+    private Button shareFolder;
     private Button retry;
     private ImageButton back;
     private ImageButton up;
@@ -160,6 +142,7 @@ public final class DeviceToolsActivity extends Activity {
         sectionFiles = findViewById(R.id.nnyc_transfer_section_files);
         sectionHistory = findViewById(R.id.nnyc_transfer_section_history);
         upload = findViewById(R.id.nnyc_transfer_upload);
+        shareFolder = findViewById(R.id.nnyc_transfer_share_folder);
         retry = findViewById(R.id.nnyc_transfer_retry);
         back = findViewById(R.id.nnyc_transfer_back);
         up = findViewById(R.id.nnyc_transfer_up);
@@ -190,6 +173,7 @@ public final class DeviceToolsActivity extends Activity {
             }
         });
         sectionFiles.setOnClickListener(view -> selectTab(TAB_FILES, true));
+        shareFolder.setOnClickListener(view -> chooseShareFolder());
         sectionHistory.setOnClickListener(view -> selectTab(TAB_HISTORY, false));
         retry.setOnClickListener(view -> {
             Runnable action = pendingRetry;
@@ -411,6 +395,17 @@ public final class DeviceToolsActivity extends Activity {
         CharSequence working = getString(appendPage ? R.string.nnyc_transfer_loading_more
                 : R.string.nnyc_transfer_listing);
         run(client, working, () -> client.list(target, offset), listing -> {
+            if (!listing.root.isEmpty()) {
+                boolean changed = !listing.root.equals(loadedRoot);
+                loadedRoot = listing.root;
+                TextView host = findViewById(R.id.nnyc_transfer_host_name);
+                String name = getIntent().getStringExtra(HOST_NAME);
+                host.setText(name == null || name.isEmpty() ? loadedRoot : name + " · " + loadedRoot);
+                if (changed && appendPage) {
+                    openRoot();
+                    return;
+                }
+            }
             if (appendPage && target.equals(folder)) {
                 entries.addAll(List.of(listing.entries));
             }
@@ -421,7 +416,7 @@ public final class DeviceToolsActivity extends Activity {
             nextOffset = listing.nextOffset;
             listLoaded = true;
             renderPath();
-            updateListState();
+            updateControls();
             adapter.notifyDataSetChanged();
             if (successMessage != null) setFeedback(successMessage, false, false, null);
             else if (refreshed) setFeedback(getString(R.string.nnyc_transfer_refreshed), false, false, null);
@@ -501,8 +496,10 @@ public final class DeviceToolsActivity extends Activity {
         up.setAlpha(canUp ? 1f : 0.4f);
         refresh.setEnabled(idle);
         refresh.setAlpha(idle ? 1f : 0.5f);
-        upload.setEnabled(idle);
-        upload.setAlpha(idle ? 1f : 0.6f);
+        upload.setEnabled(idle && listLoaded);
+        upload.setAlpha(upload.isEnabled() ? 1f : 0.6f);
+        shareFolder.setEnabled(idle);
+        shareFolder.setAlpha(idle ? 1f : 0.6f);
         sectionFiles.setEnabled(idle);
         sectionHistory.setEnabled(idle);
         retry.setEnabled(idle);
@@ -530,6 +527,37 @@ public final class DeviceToolsActivity extends Activity {
         icon.setImageTintList(ColorStateList.valueOf(color));
         retry.setVisibility(retryOperation == null ? View.GONE : View.VISIBLE);
         retry.setEnabled(!busy);
+    }
+
+    private void chooseShareFolder() {
+        if (busy) return;
+        var client = new DeviceToolsClient(this, uuid, address);
+        run(client, getString(R.string.nnyc_share_folders_loading), () -> {
+            if (!client.command("status").optBoolean("canSwitchFolder")) return null;
+            return client.command("share-folders");
+        }, reply -> {
+            if (reply == null) {
+                setFeedback(getString(R.string.nnyc_share_update_host), false, true, this::chooseShareFolder);
+                return;
+            }
+            setFeedback(null, false, false, null);
+            showShareFolderChoice(reply.optString("current"), reply.optJSONArray("folders"));
+        }, null, this::chooseShareFolder);
+    }
+
+    private void showShareFolderChoice(String current, JSONArray shortcuts) {
+        ShareFolderChooser.show(this, getResources().getDisplayMetrics().density, current, folder,
+                loadedRoot, shortcuts, this::switchShareFolder);
+    }
+
+    private void switchShareFolder(String target) {
+        var client = new DeviceToolsClient(this, uuid, address);
+        run(client, getString(R.string.nnyc_share_folder_switching, target),
+                () -> client.command("share-switch", target).getString("current"),
+                current -> {
+                    loadedRoot = current;
+                    selectTab(TAB_FILES, true);
+                }, null, this::chooseShareFolder);
     }
 
     private <T> void run(DeviceToolsClient client, CharSequence workingMessage, Work<T> work,
@@ -584,16 +612,9 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private void downloadFile(String sourceFolder, String name) {
-        var client = new DeviceToolsClient(this, uuid, address);
-        run(client, getString(R.string.nnyc_transfer_downloading_name, name), () -> {
-            File staged = File.createTempFile("nnyc-download-", ".part", getCacheDir());
-            try {
-                if (sourceFolder.isEmpty()) client.download(name, staged);
-                else client.downloadNested(sourceFolder, name, staged);
-                return staged;
-            }
-            catch (Exception e) { staged.delete(); throw e; }
-        }, staged -> {
+        var client = new DeviceToolsClient(this, uuid, address, loadedRoot);
+        run(client, getString(R.string.nnyc_transfer_downloading_name, name),
+                () -> TransferFiles.download(client, sourceFolder, name, getCacheDir()), staged -> {
             discardPendingDownload();
             pendingDownload = staged;
             pendingDownloadName = name;
@@ -659,10 +680,7 @@ public final class DeviceToolsActivity extends Activity {
         final String name = pendingDownloadName == null ? "" : pendingDownloadName;
         if (staged == null) return;
         run(null, getString(R.string.nnyc_transfer_saving_name, name), () -> {
-            try (var in = new FileInputStream(staged);
-                 var out = getContentResolver().openOutputStream(uri, "w")) {
-                DeviceToolsClient.copy(in, out, DeviceToolsClient.MAX_FILE, null);
-            }
+            TransferFiles.save(getContentResolver(), uri, staged);
             return null;
         }, unused -> {
             discardPendingDownload();
@@ -675,24 +693,14 @@ public final class DeviceToolsActivity extends Activity {
     }
 
     private void uploadFile(Uri uri) {
-        String name = displayName(uri);
+        String name = TransferFiles.displayName(getContentResolver(), uri);
         if (name == null) {
             setFeedback(getString(R.string.nnyc_tools_file_access), false, true, null);
             return;
         }
-        var client = new DeviceToolsClient(this, uuid, address);
+        var client = new DeviceToolsClient(this, uuid, address, loadedRoot);
         run(client, getString(R.string.nnyc_transfer_uploading_name, name), () -> {
-            File staged = File.createTempFile("nnyc-upload-", ".part", getCacheDir());
-            try {
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                try (var in = getContentResolver().openInputStream(uri);
-                     var out = new FileOutputStream(staged)) {
-                    DeviceToolsClient.copy(in, out, DeviceToolsClient.MAX_FILE, digest);
-                }
-                // Uploads always land in the Windows share root, not the folder being browsed.
-                client.upload(staged, name, DeviceToolsClient.hex(digest.digest()));
-            }
-            finally { staged.delete(); }
+            TransferFiles.upload(client, getContentResolver(), uri, name, getCacheDir());
             return null;
         }, unused -> {
             recordTransfer(name, true);
@@ -707,60 +715,20 @@ public final class DeviceToolsActivity extends Activity {
         }, name, () -> uploadFile(uri));
     }
 
-    private String displayName(Uri uri) {
-        try (Cursor row = getContentResolver().query(uri,
-                new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (row != null && row.moveToFirst()) {
-                String name = row.getString(0);
-                if (name != null && !name.trim().isEmpty()) return name;
-            }
-        }
-        catch (RuntimeException ignored) {}
-        return null;
-    }
-
     private void discardPendingDownload() {
         if (pendingDownload != null) pendingDownload.delete();
         pendingDownload = null;
         pendingDownloadName = null;
     }
 
-    private String historyKey() {
-        return "history:" + uuid;
-    }
-
     private void recordTransfer(String name, boolean upload) {
-        if (name == null || name.isEmpty()) return;
-        SharedPreferences preferences = getSharedPreferences(HISTORY_STORE, MODE_PRIVATE);
-        JSONArray next = new JSONArray();
-        try {
-            next.put(new JSONObject().put("name", name).put("upload", upload)
-                    .put("time", System.currentTimeMillis()));
-            JSONArray previous = new JSONArray(preferences.getString(historyKey(), "[]"));
-            for (int i = 0; i < previous.length() && next.length() < HISTORY_LIMIT; i++) {
-                JSONObject item = previous.optJSONObject(i);
-                if (item != null) next.put(item);
-            }
-        }
-        catch (JSONException ignored) {}
-        preferences.edit().putString(historyKey(), next.toString()).apply();
+        TransferHistory.record(this, uuid, name, upload);
         renderHistory();
     }
 
     private void renderHistory() {
         historyEntries.clear();
-        try {
-            JSONArray stored = new JSONArray(getSharedPreferences(HISTORY_STORE, MODE_PRIVATE)
-                    .getString(historyKey(), "[]"));
-            for (int i = 0; i < stored.length(); i++) {
-                JSONObject item = stored.optJSONObject(i);
-                if (item == null) continue;
-                String name = item.optString("name", "");
-                if (name.isEmpty()) continue;
-                historyEntries.add(new HistoryEntry(name, item.optBoolean("upload")));
-            }
-        }
-        catch (JSONException ignored) {}
+        historyEntries.addAll(TransferHistory.read(this, uuid));
         historyAdapter.notifyDataSetChanged();
         historyEmpty.setVisibility(historyEntries.isEmpty() ? View.VISIBLE : View.GONE);
         updateListState();
@@ -838,7 +806,7 @@ public final class DeviceToolsActivity extends Activity {
 
     private final class HistoryAdapter extends BaseAdapter {
         @Override public int getCount() { return historyEntries.size(); }
-        @Override public HistoryEntry getItem(int position) { return historyEntries.get(position); }
+        @Override public TransferHistory.Entry getItem(int position) { return historyEntries.get(position); }
         @Override public long getItemId(int position) { return position; }
 
         @Override public View getView(int position, View convertView, ViewGroup parent) {
@@ -846,7 +814,7 @@ public final class DeviceToolsActivity extends Activity {
             if (row == null) {
                 row = getLayoutInflater().inflate(R.layout.nnyc_transfer_history_row, parent, false);
             }
-            HistoryEntry entry = historyEntries.get(position);
+            TransferHistory.Entry entry = historyEntries.get(position);
             ((TextView) row.findViewById(R.id.nnyc_transfer_history_name)).setText(entry.name);
             ((TextView) row.findViewById(R.id.nnyc_transfer_history_status)).setText(
                     entry.upload ? R.string.nnyc_transfer_history_upload

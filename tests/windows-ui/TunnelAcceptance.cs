@@ -26,6 +26,99 @@ internal static class TunnelAcceptance
         if(identity.Length!=64) throw new Exception("Pad identity unavailable");
         string fingerprint=SunshinePairingApi.GetFingerprint();
         Console.WriteLine("PASS read local public identities");
+        if (mode=="share-switch") {
+            // USB-only fixture. Leave the real host, listening ports and share selection untouched.
+            var fixture=Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory,
+                Guid.NewGuid().ToString("N"),"pad-share-fixture"));
+            string from=fixture.CreateSubdirectory("before").FullName;
+            string to=fixture.CreateSubdirectory("after").FullName;
+            var settings=new ShareFolderSettings(fixture.FullName);
+            if(!settings.Save(from)) throw new IOException();
+            DeviceToolsServer? target=null;
+            Task<string> Select(string path,CancellationToken token) {
+                token.ThrowIfCancellationRequested();
+                if(path!=to || !settings.Save(path)) throw new InvalidDataException();
+                target!.UpdateFolder(path,false);
+                return Task.FromResult(path);
+            }
+            string stateFile=DeviceToolsIdentity.SunshineStatePath();
+            using (target=new DeviceToolsServer(IPAddress.Loopback,from,(_,_,_)=>Task.FromResult("off"),
+                DeviceToolsIdentity.LoadHostCertificate(),
+                peer=>peer.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256)==identity &&
+                    DeviceToolsIdentity.IsPairedClient(stateFile,peer),port:0,changeFolder:Select)) {
+                await Adb($"reverse --no-rebind tcp:48091 tcp:{target.Port}");
+                try {
+                    await Adb($"shell \"run-as {pkg} sh -c 'cat > cache/validation-invite'\"",fingerprint);
+                    string outcome=Regex.Match(await Test(mode),@"stage=([-\w]+)").Groups[1].Value;
+                    if(outcome!="PASS-share-switch" || settings.Load()!=to || target.Folder!=to)
+                        throw new Exception("Pad switch failed: "+outcome);
+                    string sample=Directory.EnumerateFiles(to,"probe-*.bin").Single();
+                    if(new FileInfo(sample).Length!=131071 || Directory.EnumerateFiles(from).Any())
+                        throw new IOException("Unexpected upload destination");
+                    File.Delete(sample);
+                    Console.WriteLine("PASS tablet share menu, saved choice, upload, download, exact bytes and history.");
+                } finally { await Adb("reverse --remove tcp:48091"); }
+            }
+            return;
+        }
+        if (mode=="tools-status") {
+            var address=HostAddresses.Read().First(o=>o.PhysicalLan &&
+                o.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork).Address;
+            await Adb($"shell \"run-as {pkg} sh -c 'cat > cache/validation-invite'\"",fingerprint+" "+address);
+            var stage=Regex.Match(await Test(mode),@"stage=([-\w]+)").Groups[1].Value;
+            if(stage!="PASS-tools-status") throw new Exception("Device tools status failed: "+stage);
+            Console.WriteLine("PASS authenticated status and privacy menu on the running host.");
+            return;
+        }
+        if (mode=="privacy") {
+            // Isolate control-plane probes from the real desktop: offscreen covers only, no lock or share changes.
+            var address=HostAddresses.Read().First(o=>o.PhysicalLan &&
+                o.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork).Address;
+            var clock=Stopwatch.StartNew();
+            int renewals=0, attempts=0;
+            bool ended=false, expired=false;
+            var statePath=DeviceToolsIdentity.SunshineStatePath();
+            var bounds=new Rectangle(-12000,-12000,80,80);
+            using var curtain=new PrivacyCurtain(new PrivacyScreensavers(
+                Path.Combine(AppContext.BaseDirectory,"fixture-screens")), virtualDisplays: () => [bounds]);
+            using var timer=new System.Windows.Forms.Timer { Interval=500 };
+            timer.Tick+=(_,_)=>curtain.CheckLease();
+            timer.Start();
+            using var probe=new DeviceToolsServer(IPAddress.Loopback, null,
+                async (operation,session,token) => {
+                    long now=clock.ElapsedMilliseconds/1000;
+                    if (operation=="privacy-renew" && ++attempts<=3) {
+                        Console.WriteLine($"{now}s rejected renewal {attempts}");
+                        throw new InvalidOperationException("Probe unavailable");
+                    }
+                    if(operation is "privacy-on" or "privacy-on-lock") {
+                        if(!Guid.TryParse(session,out _)) throw new InvalidOperationException();
+                        operation="privacy-on"; // Never lock the test desktop.
+                    }
+                    string state=await curtain.DispatchAsync(operation,session,token);
+                    if (operation=="privacy-renew") {
+                        renewals++;
+                        expired |= state!="on" || !Application.OpenForms.Cast<Form>()
+                            .Any(form=>form.Bounds==bounds && form.Visible);
+                    }
+                    if (operation=="privacy-end") ended=state=="off";
+                    Console.WriteLine($"{now}s {operation} {state}");
+                    return state;
+                },DeviceToolsIdentity.LoadHostCertificate(),
+                peer=>peer.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256)==identity &&
+                    DeviceToolsIdentity.IsPairedClient(statePath,peer),port:0);
+            await Adb($"reverse --no-rebind tcp:48091 tcp:{probe.Port}");
+            string response;
+            try {
+                await Adb($"shell \"run-as {pkg} sh -c 'cat > cache/validation-invite'\"",fingerprint+" "+address);
+                response=await Test(mode);
+            } finally { await Adb("reverse --remove tcp:48091"); }
+            string stage=Regex.Match(response,@"stage=([-\w]+)").Groups[1].Value;
+            Console.WriteLine($"{stage} renewals={renewals} expired={expired} ended={ended}");
+            if(!stage.StartsWith("PASS-privacy") || renewals<10 || expired || !ended)
+                throw new Exception("Pad privacy lease check failed");
+            return;
+        }
         using var network=ManagedNetwork.Current;
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(mode=="endurance" ? 200 : 130));
         await network.StartAsync(ManagedNetwork.Discovery,deadline.Token);

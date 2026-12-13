@@ -18,26 +18,41 @@ internal sealed class DeviceToolsServer : IDisposable
     private readonly X509Certificate2 certificate;
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim slots = new(4);
-    private readonly string folder;
     private readonly Func<string, string?, CancellationToken, Task<string>> privacy;
     private readonly PrivacyScreensavers? screensavers;
     private readonly Func<X509Certificate, bool> isPairedClient;
     private bool disposed;
+    // Swapped as one reference so a folder change cannot tear the path against its creation rule.
+    private volatile ShareScope? scope;
+    private readonly Func<string, CancellationToken, Task<string>>? changeFolder;
+    private sealed record ShareScope(string FullPath, bool CreateAllowed);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private sealed record Request(string? Operation, string? Name, long Size, string? Sha256, string? Session,
-        int? Offset, string? Directory);
+        int? Offset, string? Directory, string? ExpectedRoot);
     private sealed record Entry(string Name, string Kind, long Size);
 
     internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
-    internal DeviceToolsServer(IPAddress address, string folder, Func<string, string?, CancellationToken, Task<string>> privacy,
+    internal string? Folder => scope?.FullPath;
+
+    /// <summary>
+    /// Retargets the served folder in place. The listener, the open TLS sessions and the privacy
+    /// curtain keep running, so switching folders never interrupts a privacy screen.
+    /// </summary>
+    internal void UpdateFolder(string folder, bool createAllowed) =>
+        scope = new ShareScope(Path.GetFullPath(folder), createAllowed);
+
+    internal DeviceToolsServer(IPAddress address, string? folder, Func<string, string?, CancellationToken, Task<string>> privacy,
         X509Certificate2 certificate, Func<X509Certificate, bool> isPairedClient, int port = DefaultPort,
-        PrivacyScreensavers? screensavers = null)
+        PrivacyScreensavers? screensavers = null, bool createFolder = false,
+        Func<string, CancellationToken, Task<string>>? changeFolder = null)
     {
         // The share folder is resolved and validated per file operation instead of at startup, so a
         // detached, renamed or unreadable folder cannot stop device tools, the tunnel or privacy.
-        this.folder = Path.GetFullPath(folder);
+        // Only the built-in folder may be created on demand; a chosen folder is never recreated.
+        scope = folder == null ? null : new ShareScope(Path.GetFullPath(folder), createFolder);
         this.privacy = privacy;
+        this.changeFolder = changeFolder;
         this.screensavers = screensavers;
         this.certificate = certificate;
         this.isPairedClient = isPairedClient;
@@ -106,10 +121,25 @@ internal sealed class DeviceToolsServer : IDisposable
             "privacy-keep" or "privacy-off" or "privacy-end" or "privacy-lock-on" or "privacy-lock-off")
         {
             string state = await privacy(request.Operation, request.Session, token);
-            await WriteAsync(stream, new { ok = true, state, direct = ManagedNetwork.Current.DirectAddress?.ToString() }, token);
+            await WriteAsync(stream, new { ok = true, state, direct = ManagedNetwork.Current.DirectAddress?.ToString(), canSwitchFolder = changeFolder != null, easyTierRunning = ManagedNetwork.Current.Running }, token);
             return;
         }
 
+        // Same paired connection as listing and transfer. The host window owns persistence
+        // and changes both listeners together, including when the old share is unavailable.
+        if (request.Operation == "share-folders" && changeFolder != null)
+        {
+            await WriteAsync(stream, new { ok = true, current = Folder ?? "", folders = ShareFolderRules.Shortcuts() }, token);
+            return;
+        }
+        if (request.Operation == "share-switch" && changeFolder != null)
+        {
+            if (!ShareFolderRules.TryValidate(request.Name, out string reason))
+                throw new InvalidDataException(reason);
+            string current = await changeFolder(Path.GetFullPath(request.Name!), token);
+            await WriteAsync(stream, new { ok = true, current }, token);
+            return;
+        }
         if (request.Operation == "network-enroll")
         {
             var client = stream.RemoteCertificate!.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
@@ -151,6 +181,9 @@ internal sealed class DeviceToolsServer : IDisposable
         if (request.Operation is not ("list" or "upload" or "download" or "download-nested"))
             throw new InvalidDataException(HostText.Get("UnknownToolOperation"));
         DirectoryInfo root = ShareRoot(request.Operation is "list" or "upload");
+        // A second device may have changed the root since the controller listed these files.
+        if (request.ExpectedRoot != null && !string.Equals(request.ExpectedRoot, root.FullName, StringComparison.Ordinal))
+            throw new InvalidDataException(HostText.Get("ShareFolderChanged"));
         if (request.Operation == "list")
         {
             if (request.Offset.HasValue || !string.IsNullOrEmpty(request.Directory))
@@ -210,7 +243,7 @@ internal sealed class DeviceToolsServer : IDisposable
         Entry[] all = ListEntries(target);
         Entry[] entries = all.Skip(offset).Take(ListingPageSize).ToArray();
         int next = offset + entries.Length < all.Length ? offset + entries.Length : -1;
-        await WriteAsync(stream, new { ok = true, entries, nextOffset = next < 0 ? (int?)null : next }, token);
+        await WriteAsync(stream, new { ok = true, entries, root = root.FullName, nextOffset = next < 0 ? (int?)null : next }, token);
     }
 
     private static Entry[] ListEntries(SharedPath target)
@@ -229,18 +262,21 @@ internal sealed class DeviceToolsServer : IDisposable
 
     private DirectoryInfo ShareRoot(bool create)
     {
+        ShareScope current = scope ?? throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"));
         // Files are only served from a real directory. A reparse point would let a link widen
         // access outside the chosen folder, so it is refused rather than followed.
-        var directory = new DirectoryInfo(folder);
-        if (create && !directory.Exists)
+        var directory = new DirectoryInfo(current.FullPath);
+        if (create && current.CreateAllowed && !directory.Exists)
         {
+            if (!ShareFolderRules.SafeParents(directory))
+                throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"));
             try { directory.Create(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"), e);
             }
         }
-        if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+        if (!ShareFolderRules.TryValidate(directory.FullName, out _))
             throw new InvalidDataException(HostText.Get("ShareFolderUnavailable"));
         return directory;
     }

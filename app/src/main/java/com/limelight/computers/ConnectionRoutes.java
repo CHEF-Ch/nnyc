@@ -17,6 +17,11 @@ import java.util.Arrays;
 public final class ConnectionRoutes {
     private ConnectionRoutes() {}
 
+    public static boolean usesEmbeddedTunnel(Intent intent) {
+        return "127.0.0.1".equals(intent.getStringExtra(Game.EXTRA_HOST))
+                && ManagedTunnel.owns(intent.getStringExtra(Game.EXTRA_PC_UUID));
+    }
+
     private static ComputerDetails probe(Context context, ComputerDetails host, String id,
                                          AddressTuple address, boolean requirePairing) {
         boolean online = host.state == ComputerDetails.State.ONLINE && host.activeAddress != null;

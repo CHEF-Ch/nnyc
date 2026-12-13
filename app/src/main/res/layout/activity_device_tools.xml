@@ -62,6 +62,23 @@
             </LinearLayout>
 
             <Button
+                android:id="@+id/nnyc_transfer_share_folder"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/nnyc_secondary_action"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/nnyc_share_folder_action"
+                android:textAllCaps="false"
+                android:textColor="@color/nnyc_home_primary"
+                android:textSize="13sp" />
+
+            <Button
                 android:id="@+id/nnyc_transfer_exit"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"

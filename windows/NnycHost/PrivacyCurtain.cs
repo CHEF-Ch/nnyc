@@ -2,13 +2,22 @@ using System.Runtime.InteropServices;
 
 namespace NnycHost;
 
-internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDisposable
+internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers,
+    TimeProvider? timeProvider = null, Func<Rectangle[]>? virtualDisplays = null) : IDisposable
 {
     private const uint ExcludeFromCapture = 0x11;
     private readonly List<CurtainWindow> windows = [];
     private readonly SemaphoreSlim operations = new(1);
     private int revision;
-    private DateTimeOffset expires;
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+    private long renewedAt;
+    private TimeSpan lifetime;
+
+    private void Extend(TimeSpan duration)
+    {
+        renewedAt = clock.GetTimestamp();
+        lifetime = duration;
+    }
     private bool preview;
     private bool streamLease;
     private string? controller;
@@ -48,10 +57,11 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
                 streamLease = true;
                 controller = session;
                 lockOnDisconnect = willLock;
-                expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
+                Extend(StreamTimeout);
                 break;
             case "privacy-renew":
-                if (windows.Count != 0 && streamLease) expires = DateTimeOffset.UtcNow.Add(StreamTimeout);
+                if (windows.Count == 0 || !streamLease || lockPending) return "off";
+                Extend(StreamTimeout);
                 break;
             case "privacy-refresh":
                 if (windows.Count != 0) ReplacePicture(await ReadPictureAsync(token));
@@ -61,14 +71,14 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
                 {
                     StartCover(await ReadPictureAsync(token));
                     preview = true;
-                    expires = DateTimeOffset.UtcNow.AddSeconds(20);
+                    Extend(TimeSpan.FromSeconds(20));
                 }
                 break;
             case "privacy-keep":
                 if (windows.Count == 0) throw new InvalidOperationException(HostText.Get("PrivacyPreviewExpired"));
                 preview = false;
                 streamLease = false;
-                expires = DateTimeOffset.UtcNow.AddMinutes(15);
+                Extend(TimeSpan.FromMinutes(15));
                 break;
             case "privacy-off":
                 if (lockPending) throw new InvalidOperationException(HostText.Get("WindowsLockPending"));
@@ -77,7 +87,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
             case "privacy-end":
                 if (streamLease)
                 {
-                    expires = DateTimeOffset.UtcNow;
+                    Extend(TimeSpan.Zero);
                     EndLease();
                 }
                 break;
@@ -109,15 +119,7 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
         {
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 throw new InvalidOperationException(HostText.Get("PrivacyWindowsVersion"));
-            foreach (Screen screen in Screen.AllScreens)
-            {
-                var curtain = new CurtainWindow(screen.Bounds);
-                windows.Add(curtain);
-                curtain.SetPicture(picture);
-                curtain.ShowCover();
-            }
-            if (windows.Count == 0) throw new InvalidOperationException(HostText.Get("NoDisplayOutput"));
-            cursor = PrivacyCursor.TryHide(windows.Select(window => window.Handle).ToArray());
+            RebuildCovers(Displays());
         }
         catch
         {
@@ -133,13 +135,56 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
         picture = next;
     }
 
+    private Rectangle[] Displays() => virtualDisplays?.Invoke() ??
+        Screen.AllScreens.Select(screen => screen.Bounds).Distinct().ToArray();
+
+    private void RebuildCovers(Rectangle[] displays)
+    {
+        if (displays.Length == 0) throw new InvalidOperationException(HostText.Get("NoDisplayOutput"));
+        // Establish capture exclusion on every replacement before retiring the old covers.
+        var replacements = new List<CurtainWindow>();
+        try
+        {
+            foreach (Rectangle bounds in displays)
+            {
+                var curtain = new CurtainWindow(bounds);
+                replacements.Add(curtain);
+                curtain.SetPicture(picture);
+                curtain.ShowCover();
+            }
+        }
+        catch
+        {
+            foreach (var curtain in replacements) curtain.Dispose();
+            throw;
+        }
+        cursor?.Dispose();
+        foreach (var window in windows) window.Dispose();
+        windows.Clear();
+        windows.AddRange(replacements);
+        // Virtual displays are isolated from the user's desktop and cursor.
+        if (virtualDisplays == null)
+            cursor = PrivacyCursor.TryHide(windows.Select(window => window.Handle).ToArray());
+    }
+
     internal void CheckLease()
     {
         if (windows.Count == 0 || lockPending) return;
-        var current = Screen.AllScreens.Select(screen => screen.Bounds).ToHashSet();
-        if (DateTimeOffset.UtcNow >= expires || windows.Count != current.Count ||
-            windows.Any(window => !current.Contains(window.Bounds)))
+        if (clock.GetElapsedTime(renewedAt) >= lifetime)
+        {
             EndLease();
+            return;
+        }
+        var current = Displays();
+        if (current.Length == 0) return; // Windows is switching outputs.
+        if (windows.Count == current.Length && windows.All(window =>
+            current.Contains(window.Bounds) && window.EnsureVisible())) return;
+        try { RebuildCovers(current); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Keep the existing protection and retry on the next tick.
+            System.Diagnostics.Trace.WriteLine(e.Message);
+        }
     }
 
     private void EndLease()
@@ -214,6 +259,17 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
             Show();
         }
 
+        internal bool EnsureVisible()
+        {
+            if (IsDisposed || !IsHandleCreated || !IsWindowVisible(Handle) || WindowState != FormWindowState.Normal)
+                return false;
+            if (!GetWindowDisplayAffinity(Handle, out uint affinity) || affinity != ExcludeFromCapture)
+                return false;
+            // Another topmost window can move ahead of us without changing TopMost.
+            const uint noMoveSizeOrActivation = 0x0002 | 0x0001 | 0x0010;
+            return SetWindowPos(Handle, -1, 0, 0, 0, 0, noMoveSizeOrActivation);
+        }
+
         internal bool ApplyCaptureExclusion() =>
             SetLayeredWindowAttributes(Handle, 0, 255, 2) &&
             SetWindowDisplayAffinity(Handle, ExcludeFromCapture) &&
@@ -222,6 +278,12 @@ internal sealed class PrivacyCurtain(PrivacyScreensavers screensavers) : IDispos
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(nint handle, nint after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint handle);
+
+    [DllImport("user32.dll")]
     private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
     [DllImport("user32.dll")]

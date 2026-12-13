@@ -8,8 +8,9 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        if (args is ["--pad", var serial, "join" or "resume" or "stream" or "handoff" or "combined" or "recover" or "endurance" or "revoke-test"] && System.Text.RegularExpressions.Regex.IsMatch(serial, @"^[A-Za-z0-9_-]+$")) {
-            TunnelAcceptance.RunAsync(serial, args[2]).GetAwaiter().GetResult();
+        if (args is ["--pad", var serial, "join" or "resume" or "stream" or "handoff" or "combined" or "recover" or "endurance" or "tools-status" or "share-switch" or "privacy" or "revoke-test"] && System.Text.RegularExpressions.Regex.IsMatch(serial, @"^[A-Za-z0-9_-]+$")) {
+            if (args[2] == "privacy") PrivacyTests.RunWithMessages(() => TunnelAcceptance.RunAsync(serial, "privacy"));
+            else TunnelAcceptance.RunAsync(serial, args[2]).GetAwaiter().GetResult();
             return;
         }
         ManagedNetwork.Current.Dispose();
@@ -19,7 +20,8 @@ internal static class Program
         DeviceToolsTests.RunAsync().GetAwaiter().GetResult();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
-        using (var tool = new DeviceToolsWindow(IPAddress.Loopback))
+        using var dispatcher = new Control();
+        using (var tool = new HostServices(dispatcher, IPAddress.Loopback))
         {
             string folder = tool.Folder;
             if (!tool.TryRebind(IPAddress.Parse("127.0.0.2"), out _))
@@ -29,9 +31,11 @@ internal static class Program
         }
         Console.WriteLine("PASS paused device tools rebind their address without losing the folder.");
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-            Console.WriteLine(PrivacyCurtain.VerifyCaptureExclusion()
-                ? "PASS Windows accepted capture exclusion for the privacy window."
-                : "SKIP physical privacy preview: Windows rejected capture exclusion in this desktop.");
+        {
+            if (PrivacyCurtain.VerifyCaptureExclusion()) PrivacyTests.RunWithMessages(PrivacyTests.RunAsync);
+            else Console.WriteLine("SKIP privacy curtains: Windows rejected capture exclusion in this desktop.");
+        }
+        PrivacyTests.RunWithMessages(DeviceToolsTests.VerifyDashboardAsync);
         string sample = HostCode.Pairing(IPAddress.IPv6Loopback, "1234", new string('a', 24), new string('b', 64), 2000000000);
         using var input = new MemoryStream(HostCode.Render(sample, 1));
         using var modules = new Bitmap(input);
@@ -58,7 +62,7 @@ internal static class Program
         if (pin.AcceptButton == null) throw new Exception("No keyboard action for PIN submission");
         using var controller = new ControllerWindow("unused");
         if (controller.AcceptButton == null) throw new Exception("No keyboard action for the desktop");
-        using var host = new HostWindow();
+        using var host = new HostWindow(startServices: false);
         if (host.AcceptButton is not Button scan || scan.Enabled)
             throw new Exception("QR pairing must wait until the host readiness check completes");
         using var setup = new SetupWindow();

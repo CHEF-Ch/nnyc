@@ -34,7 +34,8 @@
     <string name="nnyc_privacy_pref_off">Off</string>
     <string name="nnyc_privacy_active_on">Yes</string>
     <string name="nnyc_privacy_active_off">No</string>
-    <string name="nnyc_privacy_renew_failed">The privacy screen renewal failed (%1$s). Retrying automatically; the physical screen may already be visible again.</string>
+    <string name="nnyc_privacy_renew_failed">Privacy screen renewal failed (%1$s). Retrying. The PC display may be visible.</string>
+    <string name="nnyc_privacy_unconfirmed">Privacy screen activation could not be confirmed. The PC display may be visible. Check Device tools on the PC and retry from the stream menu.</string>
     <string name="nnyc_privacy_recovered">The privacy screen is no longer active, so the physical screen has recovered. Open Device tools → Privacy screen to turn it back on.</string>
     <string name="nnyc_tools_picker_cancelled">No file selected.</string>
     <string name="nnyc_privacy_retry">Retry</string>
@@ -58,7 +59,7 @@
     <string name="nnyc_privacy_lock_explanation">Applies when the privacy screen is active. Turning the privacy screen off during a stream keeps Windows unlocked.</string>
     <string name="nnyc_privacy_image_hint">PNG or JPEG · up to 16 MiB</string>
     <string name="nnyc_privacy_loading">Connecting to the PC…</string>
-    <string name="nnyc_privacy_host_unreachable">Can’t reach Device tools. Open nnyc in host mode on the PC and check that the firewall allows this device.</string>
+    <string name="nnyc_privacy_host_unreachable">Streaming and Device tools use separate connections. Open host mode on the PC and check Device tools, the selected address and the firewall.</string>
     <string name="nnyc_transfer_folder_entry">%1$s · Folder</string>
     <string name="nnyc_transfer_parent">Up one folder</string>
     <string name="nnyc_transfer_previous_page">Previous page</string>
@@ -96,4 +97,20 @@
     <string name="nnyc_pair_conflict">Host authorization failed. Stop retrying and check this device for duplicate or disabled pairings on the host.</string>
     <string name="nnyc_pair_cert_mismatch">Could not verify the host certificate. Check the computer and scan a new invitation.</string>
     <string name="nnyc_pair_enroll_failed">Paired. Network access was not confirmed. Check device tools and scan a new network invitation to retry.</string>
+    <string name="nnyc_share_folder_action">Switch folder</string>
+    <string name="nnyc_share_folder_confirm">Switch</string>
+    <string name="nnyc_share_folders_loading">Reading shared folders…</string>
+    <string name="nnyc_share_folder_switching">Switching to %1$s…</string>
+    <string name="nnyc_share_folder_title">Shared folder</string>
+    <string name="nnyc_share_path_hint">Enter a PC path, e.g. D:\\Files</string>
+    <string name="nnyc_share_folder_warning">Enter an existing folder path or tap a shortcut. This changes the shared folder for every paired device.</string>
+    <string name="nnyc_share_update_host">Update the PC app to switch shared folders.</string>
+    <string name="nnyc_health_direct">Direct</string>
+    <string name="nnyc_health_tunnel">Embedded</string>
+    <string name="nnyc_health_checking">Stream · %1$s\nChecking Device tools…</string>
+    <string name="nnyc_health_unknown">Stream · %1$s    Tools · Unreachable\nPrivacy unverified. PC may be visible. Tap to retry.</string>
+    <string name="nnyc_health_result">Stream · %1$s    Tools · Connected\nPrivacy · %2$s    EasyTier · %3$s</string>
+    <string name="nnyc_health_unverified">Unknown</string>
+    <string name="nnyc_health_running">Running</string>
+    <string name="nnyc_health_idle">Stopped</string>
 </resources>

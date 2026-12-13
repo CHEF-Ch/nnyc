@@ -34,7 +34,8 @@
     <string name="nnyc_privacy_pref_off">关</string>
     <string name="nnyc_privacy_active_on">已开启</string>
     <string name="nnyc_privacy_active_off">未开启</string>
-    <string name="nnyc_privacy_renew_failed">隐私屏续租失败（%1$s）。正在自动重试；实体屏可能已经恢复可见。</string>
+    <string name="nnyc_privacy_renew_failed">隐私屏续期失败（%1$s）。正在重试，电脑屏幕可能已经恢复可见。</string>
+    <string name="nnyc_privacy_unconfirmed">未能确认隐私屏已开启，电脑屏幕可能仍然可见。请检查电脑端设备工具，再从串流菜单重试。</string>
     <string name="nnyc_privacy_recovered">隐私屏已失效，实体屏已恢复。打开「设备工具 → 隐私屏保」可重新开启。</string>
     <string name="nnyc_tools_picker_cancelled">未选择文件。</string>
     <string name="nnyc_privacy_retry">重试</string>
@@ -58,7 +59,7 @@
     <string name="nnyc_privacy_lock_explanation">隐私屏开启期间有效。串流中手动关闭隐私屏，Windows 会保持解锁。</string>
     <string name="nnyc_privacy_image_hint">支持 PNG、JPEG，单张上限 16 MiB。</string>
     <string name="nnyc_privacy_loading">正在连接电脑…</string>
-    <string name="nnyc_privacy_host_unreachable">连不到设备工具。请在电脑打开 nnyc 的「允许控制本机」，并检查防火墙是否放行当前设备。</string>
+    <string name="nnyc_privacy_host_unreachable">串流和设备工具分别连接。请在电脑打开「允许控制本机」，检查「设备工具」是否运行、地址是否正确，以及防火墙是否放行。</string>
     <string name="nnyc_transfer_folder_entry">%1$s · 文件夹</string>
     <string name="nnyc_transfer_parent">返回上一级</string>
     <string name="nnyc_transfer_previous_page">上一页</string>
@@ -96,4 +97,20 @@
     <string name="nnyc_pair_conflict">主机拒绝授权。请暂停重试，在电脑上检查此设备是否有重复或已禁用的配对记录。</string>
     <string name="nnyc_pair_cert_mismatch">主机证书验证失败。请核对电脑并扫描新邀请。</string>
     <string name="nnyc_pair_enroll_failed">配对已保存，组网未完成。请检查设备工具并扫描新的组网邀请，无需重新配对。</string>
+    <string name="nnyc_share_folder_action">切换目录</string>
+    <string name="nnyc_share_folder_confirm">切换</string>
+    <string name="nnyc_share_folders_loading">正在读取共享目录…</string>
+    <string name="nnyc_share_folder_switching">正在切换到 %1$s…</string>
+    <string name="nnyc_share_folder_title">共享文件夹</string>
+    <string name="nnyc_share_path_hint">输入电脑路径，如 D:\\文件</string>
+    <string name="nnyc_share_folder_warning">输入电脑上已有的文件夹路径，或点选下方路径。切换会影响这台电脑的所有已配对设备。</string>
+    <string name="nnyc_share_update_host">请更新电脑端 nnyc 后再切换共享目录。</string>
+    <string name="nnyc_health_direct">直连</string>
+    <string name="nnyc_health_tunnel">内嵌通道</string>
+    <string name="nnyc_health_checking">串流 · %1$s\n正在检查设备工具…</string>
+    <string name="nnyc_health_unknown">串流 · %1$s    设备工具 · 未连通\n隐私屏未确认，实体屏可能可见。点此重试。</string>
+    <string name="nnyc_health_result">串流 · %1$s    设备工具 · 已连接\n隐私屏 · %2$s    EasyTier · %3$s</string>
+    <string name="nnyc_health_unverified">未确认</string>
+    <string name="nnyc_health_running">运行中</string>
+    <string name="nnyc_health_idle">未运行</string>
 </resources>

@@ -240,6 +240,16 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:visibility="gone">
+                <TextView
+                    android:id="@+id/nnyc_session_health"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:layout_marginBottom="6dp"
+                    android:paddingHorizontal="6dp"
+                    android:textSize="12sp"
+                    android:gravity="center_vertical"
+                    android:textColor="@color/nnyc_panel_text" />
                 <Button
                     android:id="@+id/nnyc_panel_stats"
                     style="@style/NnycPanelAction"

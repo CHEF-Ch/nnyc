@@ -96,12 +96,16 @@ internal sealed class RoleWindow : Form
                 state.Text = HostText.Get("CheckingSunshineLogin");
                 var login = await SetupInstall.FinishFirstLoginAsync();
                 if (IsDisposed) return;
-                if (!DesktopWindowLifetime.ShowDialog("host", this, () => new HostWindow(login == FirstLoginOutcome.ExistingLogin)))
-                {
-                    state.Text = HostText.Get("HostWindowUnavailable");
-                    return;
-                }
-                state.Text = ready;
+                // The user-facing host has its own message loop. Closing the launcher must
+                // not tear down an active stream's controls or its privacy curtain.
+                var start = new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
+                start.ArgumentList.Add("--host");
+                if (login == FirstLoginOutcome.ExistingLogin) start.ArgumentList.Add("--existing-login");
+                using var process = Process.Start(start) ?? throw new IOException(HostText.Get("HostWindowUnavailable"));
+                state.Text = "主机独立运行，可从主机窗口或系统托盘管理。";
+                var exited = process.WaitForExitAsync();
+                if (await Task.WhenAny(exited, Task.Delay(2400)) == exited && !IsDisposed)
+                    state.Text = process.ExitCode == 0 ? ready : HostText.Get("HostWindowUnavailable");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
                 or InvalidOperationException or HttpRequestException or CryptographicException or OperationCanceledException or System.Text.Json.JsonException)

@@ -9,12 +9,38 @@ import com.limelight.binding.crypto.AndroidCryptoProvider;
 import com.limelight.nvstream.http.*;
 import com.limelight.preferences.*;
 import com.limelight.devicetools.DeviceToolsClient;
+import com.limelight.devicetools.DeviceToolsActivity;
 import java.io.*;
 import java.security.MessageDigest;
 
 // Hardware acceptance only. No credentials in instrumentation arguments or results.
 public final class TunnelAcceptance extends Instrumentation {
     private String mode;
+    @Override public void callActivityOnCreate(android.app.Activity activity, Bundle state) {
+        super.callActivityOnCreate(activity,state);
+        // NvConnection has captured the LAN endpoint. Isolate subsequent tools calls on USB
+        // so this test never competes with the real host listener or covers the PC screen.
+        if ("privacy".equals(mode) && activity instanceof Game)
+            activity.setIntent(new android.content.Intent(activity.getIntent()).putExtra(Game.EXTRA_HOST,"127.0.0.1"));
+    }
+
+    private void verifyHealth(Game game) throws Exception {
+        var menu=Game.class.getDeclaredField("sessionMenu");
+        menu.setAccessible(true);
+        runOnMainSync(() -> game.findViewById(R.id.nnyc_session_tools).performClick());
+        waitForIdleSync();
+        var popup=(android.widget.PopupWindow)menu.get(game);
+        if(popup==null) throw new IOException("No session menu");
+        try {
+            var content=popup.getContentView();
+            runOnMainSync(() -> content.findViewById(R.id.nnyc_panel_tab_session).performClick());
+            awaitUi(() -> {
+                android.widget.TextView health=content.findViewById(R.id.nnyc_session_health);
+                return health.isShown() && health.getText().toString().contains("EasyTier");
+            });
+        } finally { runOnMainSync(popup::dismiss); }
+    }
+
     public void onCreate(Bundle args) {
         super.onCreate(args);
         mode=args.getString("mode");
@@ -71,6 +97,42 @@ public final class TunnelAcceptance extends Instrumentation {
         } finally { removeMonitor(monitor); }
     }
 
+    private void awaitUi(java.util.function.BooleanSupplier condition) throws Exception {
+        for (int i=0;i<80;i++) {
+            boolean[] ok={false};
+            runOnMainSync(() -> ok[0]=condition.getAsBoolean());
+            if(ok[0]) return;
+            Thread.sleep(150);
+        }
+        throw new IOException("Timed out waiting for file transfer UI");
+    }
+
+    private void verifyFolderSwitch(Context context,String uuid) throws Exception {
+        var intent=new android.content.Intent(context,DeviceToolsActivity.class)
+                .putExtra(DeviceToolsActivity.HOST,uuid)
+                .putExtra(DeviceToolsActivity.ADDRESS,"127.0.0.1")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        var activity=(DeviceToolsActivity)startActivitySync(intent);
+        try {
+            awaitUi(() -> ((android.widget.TextView)activity.findViewById(R.id.nnyc_transfer_host_name))
+                    .getText().toString().endsWith("\\before"));
+            runOnMainSync(() -> activity.findViewById(R.id.nnyc_transfer_share_folder).performClick());
+            awaitUi(() -> {
+                for(var root : android.view.inspector.WindowInspector.getGlobalWindowViews()) {
+                    android.widget.EditText input=root.findViewById(android.R.id.edit);
+                    if(input==null) continue;
+                    String old=input.getText().toString();
+                    if(!old.endsWith("\\pad-share-fixture\\before")) continue;
+                    input.setText(old.substring(0,old.lastIndexOf('\\'))+"\\after");
+                    return root.findViewById(android.R.id.button1).performClick();
+                }
+                return false;
+            });
+            awaitUi(() -> ((android.widget.TextView)activity.findViewById(R.id.nnyc_transfer_host_name))
+                    .getText().toString().endsWith("\\after"));
+        } finally {runOnMainSync(activity::finish);}
+    }
+
     public void onStart() {
         Context c=getTargetContext();
         Bundle out=new Bundle();
@@ -86,6 +148,7 @@ public final class TunnelAcceptance extends Instrumentation {
                 return;
             }
             String fingerprint;
+            String privacyAddress=null;
             AssistedPairingCode code=null;
             File input=new File(c.getCacheDir(),"validation-invite");
             try(BufferedReader reader=new BufferedReader(new FileReader(input))) {
@@ -101,6 +164,10 @@ public final class TunnelAcceptance extends Instrumentation {
                     var qr = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source));
                     code=AssistedPairingCode.parse(new com.google.zxing.qrcode.QRCodeReader().decode(qr).getText());
                     fingerprint=code.hostFingerprint;
+                } else if ("privacy".equals(mode) || "tools-status".equals(mode)) {
+                    var args=data.split(" ");
+                    fingerprint=args[0];
+                    privacyAddress=args[1];
                 } else fingerprint=data;
             } finally {input.delete();}
             ComputerDetails host=null;
@@ -110,10 +177,30 @@ public final class TunnelAcceptance extends Instrumentation {
                         PairingManager.matchesHostFingerprint(d.serverCert,fingerprint)) host=d;
             } finally { db.close(); }
             if(host==null) throw new IOException("Not paired");
+            if ("share-switch".equals(mode)) {
+                stage="share-switch";
+                verifyFolderSwitch(c,host.uuid);
+                stage="roundtrip";
+                com.limelight.devicetools.TransferAcceptance.roundTrip(c,host.uuid);
+                out.putString("stage","PASS-share-switch");
+                finish(-1,out);
+                return;
+            }
+            if ("tools-status".equals(mode)) {
+                stage="tools-status";
+                try (var client=new DeviceToolsClient(c,host.uuid,privacyAddress)) {
+                    client.command("status").getString("state");
+                    client.command("privacy-list").getString("state");
+                }
+                out.putString("stage","PASS-tools-status");
+                finish(-1,out);
+                return;
+            }
             stage="start";
             if(code!=null) ManagedTunnel.begin(c,code);
-            else if(ManagedTunnel.fallback(c,host.uuid)==null) throw new IOException();
+            else if(privacyAddress==null && ManagedTunnel.fallback(c,host.uuid)==null) throw new IOException();
             var route=code==null ? ManagedTunnel.LOCAL : ManagedTunnel.pairingRoute(code);
+            if (privacyAddress!=null) route=new ComputerDetails.AddressTuple(privacyAddress,47989);
             if ("combined".equals(mode) && (code.easyTier.direct==null || !route.address.equals(code.easyTier.direct)))
                 throw new IOException("Expected authenticated direct connection");
             stage="sunshine";
@@ -166,7 +253,7 @@ public final class TunnelAcceptance extends Instrumentation {
             } else try(var client=new DeviceToolsClient(c,host.uuid,"127.0.0.1")){
                 client.command("status");
             }
-            if ("stream".equals(mode) || "handoff".equals(mode) || "combined".equals(mode) || "recover".equals(mode) || "endurance".equals(mode)) {
+            if (privacyAddress!=null || "stream".equals(mode) || "handoff".equals(mode) || "combined".equals(mode) || "recover".equals(mode) || "endurance".equals(mode)) {
                 stage="desktop";
                 ComputerDetails info=null;
                 NvApp desktop=null;
@@ -205,6 +292,19 @@ public final class TunnelAcceptance extends Instrumentation {
                     stage="video";
                     boolean endurance="endurance".equals(mode);
                     String stats=observe(game,endurance);
+                    if(privacyAddress!=null) {
+                        stage="privacy";
+                        Game current=game;
+                        runOnMainSync(() -> {
+                            if(!current.privacy.requested()) current.privacy.setPrivacyScreen(true,false,null);
+                        });
+                        stage="session-status";
+                        verifyHealth(current);
+                        stage="privacy";
+                        Thread.sleep(126000);
+                        if(game.isFinishing() || !game.privacy.requested()) throw new IOException("Privacy dropped");
+                        stats=observe(game,false);
+                    }
                     if(endurance) {
                         stage="reconnect";
                         if(!ManagedTunnel.owns(host.uuid)) throw new IOException("Expected active forwarding");
